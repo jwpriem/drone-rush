@@ -3,6 +3,7 @@ import { DroneController } from './engine/DroneController';
 import { SpeedStreaks } from './engine/Effects';
 import { Mode, SaveSystem } from './engine/SaveSystem';
 import { SceneManager } from './engine/SceneManager';
+import { SoundManager } from './engine/SoundManager';
 import { TargetField, VALUE } from './engine/TargetField';
 import { WeaponSystem } from './engine/WeaponSystem';
 import { WorldGenerator } from './engine/WorldGenerator';
@@ -42,6 +43,7 @@ function startGame() {
   const pilot = new DroneController();
   const input = new Input(stage);
   const save = new SaveSystem();
+  const sound = new SoundManager();
   sm.scene.add(field.group, weapons.group, pilot.drone.group);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -60,9 +62,11 @@ function startGame() {
     input.active = next === 'playing';
     input.reset();
     hud.show(next);
+    if (next !== 'playing') sound.hum(null);
   };
   const hud = new HudController({
     play: (mode) => {
+      sound.unlock();
       run = newRun(mode);
       field.clear();
       weapons.clear();
@@ -70,7 +74,11 @@ function startGame() {
       surge = 0;
       go('playing');
     },
-    resume: () => go('playing'),
+    resume: () => {
+      sound.unlock();
+      go('playing');
+    },
+    mute: () => sound.toggle(),
     menu: () => {
       field.clear();
       weapons.clear();
@@ -80,11 +88,13 @@ function startGame() {
     code: () => go('code'),
   });
   hud.bindSave(save);
+  hud.showMuted(sound.muted);
   go('menu');
   addEventListener('blur', () => state === 'playing' && go('paused'));
 
   const endRun = (title: string) => {
     const record = save.bank(run.mode, run.cash);
+    sound.finish(record);
     hud.result({ title, cash: run.cash, record, bank: save.data.cash, targets: run.targets, hoops: run.hoops, stunts: run.stunts });
     go('over');
   };
@@ -107,7 +117,7 @@ function startGame() {
     const steer = pilot.steer(input, input.takeDrag());
     for (const a of input.take()) {
       if (a === 'pause') return go('paused');
-      pilot.stuntNow(steer.x);
+      if (pilot.stuntNow(steer.x)) sound.stunt();
     }
     let boosting: boolean;
     [run.boost, boosting, run.boostLocked] = meter(run.boost, input.boost, run.boostLocked, 0.3, 0.16, dt);
@@ -121,6 +131,7 @@ function startGame() {
     const metres = speed * dt;
 
     pilot.update(dt, steer, thrust, clock);
+    sound.hum(thrust, steer.x);
     const events = field.update(dt, metres, clock, pilot.position, run.mode === 'endless' || run.time > 2);
 
     run.sinceHoop += dt;
@@ -131,6 +142,7 @@ function startGame() {
       raiseCombo();
       const mult = MULTS[run.level];
       run.cash += 50 * mult;
+      sound.hoop(run.level);
       const bonus = hoopTime(run.elapsed);
       if (run.mode === 'time') run.time += bonus;
       hud.popup(run.mode === 'time' ? `Ring! +${decimal(bonus)} s` : 'Ring!', PALETTE.cyan, at.copy(pilot.position).setY(pilot.position.y + 2.6), sm.camera);
@@ -139,6 +151,7 @@ function startGame() {
     if (events.crash && run.sinceCrash > 1.2) {
       weapons.destroy(events.crash);
       pilot.hit();
+      sound.crash();
       run.sinceCrash = 0;
       run.level = run.combo = 0;
       surge = 0;
@@ -148,7 +161,10 @@ function startGame() {
 
     sm.camera.updateMatrixWorld();
     weapons.aim(pilot.position);
-    if (input.fire && weapons.fire(pilot.position)) hud.recoil();
+    if (input.fire && weapons.fire(pilot.position)) {
+      hud.recoil();
+      sound.laser();
+    }
     for (const { target, chained } of weapons.update(dt, metres)) {
       run.targets++;
       const stunt = pilot.sinceStunt < 1 || run.sinceHoop < 1.6;
@@ -159,6 +175,7 @@ function startGame() {
       const cash = VALUE[target.kind] * MULTS[run.level];
       run.cash += cash;
       hud.hitmark();
+      sound.hit(target.kind, run.level);
       const label = stunt ? `Stunt x${MULTS[run.level]}  ${money(cash)}` : chained ? `Kettingreactie ${money(cash)}` : money(cash);
       hud.popup(label, stunt ? PALETTE.magenta : target.kind === 'gold' ? '#ffb52e' : PALETTE.cyan, target.group.position, sm.camera);
       pilot.kick(target.kind === 'barrel' ? 0.75 : 0.16);
@@ -168,7 +185,11 @@ function startGame() {
       if (run.combo <= 0) run.combo = run.level = 0;
     }
     run.elapsed += dt;
-    if (run.mode === 'time') run.time -= dt;
+    if (run.mode === 'time') {
+      const before = Math.ceil(run.time);
+      run.time -= dt;
+      if (before <= 5 && Math.ceil(run.time) < before && run.time > 0) sound.tick();
+    }
 
     pilot.updateCamera(sm.camera, dt, thrust, clock, calm);
     move(metres, 0.75 + thrust * 0.5, calm ? 0 : 0.07 + thrust * 0.07);
@@ -219,7 +240,7 @@ function startGame() {
   if (import.meta.env.DEV) {
     // lets tests fast-forward without rendering
     Object.assign(window, {
-      __game: { step, field, weapons, pilot, input, save, camera: sm.camera, get run() { return run; }, get state() { return state; }, stop: () => sm.renderer.setAnimationLoop(null), render: () => sm.render(), go },
+      __game: { step, field, weapons, pilot, input, save, sound, camera: sm.camera, get run() { return run; }, get state() { return state; }, stop: () => sm.renderer.setAnimationLoop(null), render: () => sm.render(), go },
     });
   }
 }

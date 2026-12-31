@@ -2,7 +2,7 @@
 
 High-speed 3D arcade game in the browser, built with Vite, TypeScript and Three.js. All models, textures and effects are generated in code.
 
-**Status:** first playable version with Time Attack and Endless Run. The hangar shop and sound are still to come.
+**Status:** first playable version with Time Attack and Endless Run. The hangar shop is still to come. All sound is synthesised with the Web Audio API.
 
 ## Controls
 
@@ -13,6 +13,7 @@ High-speed 3D arcade game in the browser, built with Vite, TypeScript and Three.
 | Shift | Boost button | Boost |
 | F | Stunt button | Roll the way you steer, or flip |
 | Esc / P | Pauze button | Pause |
+| M | Speaker button | Sound on or off |
 
 Hits during a stunt, or right after a hoop, raise the combo to x2, x4 and x8.
 
