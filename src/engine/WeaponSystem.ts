@@ -151,6 +151,8 @@ export class WeaponSystem {
   private bolts: Bolt[] = [];
   private explosions = Array.from({ length: 12 }, () => new Explosion());
   private fuses: { target: Target; time: number }[] = [];
+  /** Hits in the last step on something that is still standing. */
+  dents = 0;
   private cooldown = 0;
   private side = 1;
   private tmp = new Vector3();
@@ -220,10 +222,10 @@ export class WeaponSystem {
   destroy(t: Target) {
     if (!t.alive) return;
     this.field.retire(t);
-    this.explode(t.group.position, t.kind === 'barrel' ? 9 : 4.6);
+    this.explode(t.group.position, t.kind === 'barrel' || t.kind === 'part' ? 9 : 4.6);
     if (t.kind !== 'barrel') return;
     for (const o of this.field.targets) {
-      if (o.alive && o.group.position.distanceTo(t.group.position) < 17) this.fuses.push({ target: o, time: 0.09 + Math.random() * 0.12 });
+      if (o.alive && o.kind !== 'part' && o.group.position.distanceTo(t.group.position) < 17) this.fuses.push({ target: o, time: 0.09 + Math.random() * 0.12 });
     }
   }
 
@@ -231,6 +233,7 @@ export class WeaponSystem {
   update(dt: number, metres: number) {
     const hits: { target: Target; chained: boolean }[] = [];
     this.cooldown -= dt;
+    this.dents = 0;
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
       b.life -= dt;
@@ -246,8 +249,13 @@ export class WeaponSystem {
         const along = Math.min(Math.max(this.tmp.dot(b.dir), 0), step + metres);
         if (this.tmp.addScaledVector(b.dir, -along).length() < t.radius) {
           b.life = 0;
-          this.destroy(t);
-          hits.push({ target: t, chained: false });
+          if (--t.hp > 0) {
+            this.explode(this.tmp.copy(b.pos).addScaledVector(b.dir, along), 1.5);
+            this.dents++;
+          } else {
+            this.destroy(t);
+            hits.push({ target: t, chained: false });
+          }
           break;
         }
       }

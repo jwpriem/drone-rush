@@ -66,6 +66,45 @@ export class SpeedStreaks {
   }
 }
 
+/** Rain in a box that travels with the camera. */
+export class Rain {
+  readonly mesh: Mesh;
+  private travel = { value: 0 };
+
+  constructor(count = 420) {
+    const quad = new PlaneGeometry(1, 1);
+    const g = new InstancedBufferGeometry();
+    g.index = quad.index;
+    g.setAttribute('position', quad.attributes.position);
+    g.setAttribute('aSeed', new InstancedBufferAttribute(Float32Array.from({ length: count * 3 }, () => Math.random()), 3));
+    g.instanceCount = count;
+    const m = new ShaderMaterial({
+      ...additive,
+      side: DoubleSide,
+      uniforms: { ...shared, uTravel: this.travel },
+      vertexShader: /* glsl */ `
+        attribute vec3 aSeed; uniform float uTime, uTravel; varying vec2 vP; varying float vFade;
+        void main() {
+          vec3 at = vec3(aSeed.x * 44.0 - 22.0, mod(aSeed.y * 34.0 - uTime * (34.0 + 10.0 * aSeed.x), 34.0) - 17.0, mod(aSeed.z * 80.0 + uTravel, 80.0) - 84.0);
+          at += cameraPosition;
+          vec3 dir = normalize(vec3(0.06, -0.8, 0.6));
+          vec3 p = at + dir * position.y * 2.6;
+          p += normalize(cross(dir, p - cameraPosition)) * position.x * 0.05;
+          vP = position.xy; vFade = smoothstep(-84.0, -50.0, at.z - cameraPosition.z);
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `varying vec2 vP; varying float vFade; void main() { gl_FragColor = vec4(0.6, 0.78, 0.85, (0.5 - abs(vP.x)) * (0.5 - abs(vP.y)) * 1.6 * vFade); }`,
+    });
+    this.mesh = new Mesh(g, m);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+
+  update(metres: number) {
+    this.travel.value = (this.travel.value + metres) % 80;
+  }
+}
+
 /** Double stunt ring: two cyan circles with broken magenta segments, drawn in one quad. */
 export class StuntHoop {
   readonly group = new Group();

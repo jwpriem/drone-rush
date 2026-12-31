@@ -3,12 +3,15 @@ import { StuntHoop } from './Effects';
 import { GeoBuilder, KIND } from '../models/GeoBuilder';
 import { SKINS, createDrone } from '../models/drone';
 import { PALETTE, col } from '../style/palette';
+import { FREE } from '../game/levels';
 import { GLSL_COMMON, additive, inkHullMaterial, shared, toonMaterial } from '../style/toon';
 
-export type Kind = 'drone' | 'disc' | 'gold' | 'barrel';
-export const VALUE: Record<Kind, number> = { drone: 100, disc: 200, gold: 500, barrel: 150 };
-const RADIUS: Record<Kind, number> = { drone: 2.6, disc: 2.8, gold: 2.2, barrel: 2.2 };
-const POOL: Record<Kind, number> = { drone: 12, disc: 6, gold: 3, barrel: 6 };
+type Spawned = 'drone' | 'disc' | 'gold' | 'barrel';
+/** A `part` is a weak spot of the boss, which moves it itself. */
+export type Kind = Spawned | 'part';
+export const VALUE: Record<Kind, number> = { drone: 100, disc: 200, gold: 500, barrel: 150, part: 1000 };
+const RADIUS: Record<Spawned, number> = { drone: 2.6, disc: 2.8, gold: 2.2, barrel: 2.2 };
+const POOL: Record<Spawned, number> = { drone: 12, disc: 6, gold: 3, barrel: 6 };
 const SPAWN_Z = -270;
 
 export interface Target {
@@ -19,6 +22,8 @@ export interface Target {
   home: Vector3;
   phase: number;
   sway: number;
+  /** Hits left before it breaks. */
+  hp: number;
 }
 
 function barrel() {
@@ -75,17 +80,19 @@ export class TargetField {
   readonly group = new Group();
   readonly targets: Target[] = [];
   readonly hoops: { hoop: StuntHoop; active: boolean; passed: boolean; flash: number }[] = [];
+  /** How busy the course is; set per level. */
+  course: { gap: number; mix: [number, number] } = FREE;
   private untilNext = 0;
   private beat = 0;
 
   constructor(private random: () => number = Math.random) {
-    const proto: Record<Kind, Group> = { drone: createDrone(SKINS.rival, { hero: true, ink: 1 }).group, disc: disc(), gold: goldPrize(), barrel: barrel() };
-    for (const kind of Object.keys(POOL) as Kind[]) {
+    const proto: Record<Spawned, Group> = { drone: createDrone(SKINS.rival, { hero: true, ink: 1 }).group, disc: disc(), gold: goldPrize(), barrel: barrel() };
+    for (const kind of Object.keys(POOL) as Spawned[]) {
       for (let i = 0; i < POOL[kind]; i++) {
         const group = proto[kind].clone(); // geometry and materials stay shared
         group.visible = false;
         this.group.add(group);
-        this.targets.push({ kind, group, radius: RADIUS[kind], alive: false, home: new Vector3(), phase: 0, sway: 0 });
+        this.targets.push({ kind, group, radius: RADIUS[kind], alive: false, home: new Vector3(), phase: 0, sway: 0, hp: 1 });
       }
     }
     for (let i = 0; i < 4; i++) {
@@ -107,20 +114,32 @@ export class TargetField {
     t.alive = t.group.visible = false;
   }
 
-  private put(kind: Kind, x: number, y: number, z: number, sway = 0) {
+  addPart(t: Target) {
+    this.group.add(t.group);
+    this.targets.push(t);
+  }
+
+  /** One wide hoop across the whole street. */
+  putFinish(z: number) {
+    for (const h of this.hoops) if (h.hoop.group.position.z < z + 60) h.active = h.hoop.group.visible = false;
+    this.putHoop(0, 2.7, z, 2.3);
+  }
+
+  private put(kind: Spawned, x: number, y: number, z: number, sway = 0) {
     const t = this.targets.find((q) => q.kind === kind && !q.alive);
     if (!t) return;
     t.alive = t.group.visible = true;
     // everything stays where the drone can line up with it
     const reach = 10 - sway;
     t.home.set(MathUtils.clamp(x, -reach, reach), MathUtils.clamp(y, -4, 9.5), z);
+    t.hp = 1;
     t.phase = this.random() * 6.28;
     t.sway = sway;
     t.group.position.copy(t.home);
     t.group.rotation.set(0, 0, 0);
   }
 
-  private putHoop(x: number, y: number, z: number) {
+  private putHoop(x: number, y: number, z: number, scale = 1) {
     const h = this.hoops.find((q) => !q.active);
     if (!h) return;
     h.active = h.hoop.group.visible = true;
@@ -128,7 +147,7 @@ export class TargetField {
     h.flash = 0;
     h.hoop.flash = 0;
     h.hoop.group.position.set(x, y, z);
-    h.hoop.group.scale.setScalar(1);
+    h.hoop.group.scale.setScalar(scale);
   }
 
   /** One group of things to do. Hoops alternate with targets so combos can chain. */
@@ -144,9 +163,10 @@ export class TargetField {
       return;
     }
     const pick = r();
-    if (pick < 0.32) {
+    const [trio, discs] = this.course.mix;
+    if (pick < trio) {
       for (let i = 0; i < 3; i++) this.put('drone', x * 0.6 + (i - 1) * 6.5, y + (i % 2) * 2.5, z - i * 7, 1);
-    } else if (pick < 0.62) {
+    } else if (pick < trio + discs) {
       this.put('disc', 0, y, z, 6);
       this.put('disc', 0, 7 - y * 0.6, z - 24, 5);
     } else {
@@ -161,11 +181,11 @@ export class TargetField {
     this.untilNext -= metres;
     if (spawning && this.untilNext <= 0) {
       this.spawn();
-      this.untilNext = 78;
+      this.untilNext = this.course.gap;
     }
     const events = { hoops: 0, crash: null as Target | null };
     for (const t of this.targets) {
-      if (!t.alive) continue;
+      if (!t.alive || t.kind === 'part') continue;
       t.home.z += metres;
       const s = Math.sin(time * (t.kind === 'disc' ? 1.1 : 0.8) + t.phase);
       const before = t.group.position.x;
@@ -185,7 +205,7 @@ export class TargetField {
       p.z += metres;
       if (!h.passed && p.z >= 0) {
         h.passed = true;
-        if (Math.hypot(p.x - player.x, p.y - player.y) < h.hoop.radius + 0.8) {
+        if (Math.hypot(p.x - player.x, p.y - player.y) < h.hoop.radius * h.hoop.group.scale.x + 0.8) {
           events.hoops++;
           h.flash = 1;
         }

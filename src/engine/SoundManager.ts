@@ -189,6 +189,21 @@ export class SoundManager {
     this.tone({ type: 'triangle', from: 880, time: 0.09, gain: 0.16 });
   }
 
+  /** Two-tone alarm when the boss arrives. */
+  alarm() {
+    for (let i = 0; i < 4; i++) this.tone({ type: 'sawtooth', from: i % 2 ? 294 : 392, time: 0.26, gain: 0.12, delay: i * 0.28 });
+    this.tone({ from: 60, to: 42, time: 1.4, gain: 0.3 });
+  }
+  dent() {
+    this.tone({ type: 'square', from: 980 + Math.random() * 200, to: 500, time: 0.07, gain: 0.05 });
+  }
+  ball() {
+    this.tone({ type: 'sawtooth', from: 520, to: 130, time: 0.45, gain: 0.09 });
+  }
+  thunder() {
+    this.burst('lowpass', 420, 50, 1.8, 0.35);
+  }
+
   /** Cash register: two quick clinks and a rising chime. */
   buy() {
     this.burst('highpass', 5000, 7000, 0.08, 0.1);

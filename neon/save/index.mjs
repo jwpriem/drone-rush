@@ -5,6 +5,7 @@ import PRICES from './prices.json' with { type: 'json' };
 const CODE = /^[2-9A-HJ-NP-Z]{8}$/;
 const ID = /^[0-9a-f]{32}$/;
 const MAX_SCORE = 1e7;
+const MAX_LEVEL = 99;
 
 const reply = (status, body) =>
   Response.json(body, { status, headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
@@ -17,8 +18,9 @@ function parse(text) {
   if (typeof code !== 'string' || !CODE.test(code) || !Array.isArray(runs) || runs.length > 50) return null;
   if (!Array.isArray(buys) || buys.length > 50 || !buys.every(price)) return null;
   if (start && !(amount(start.cash, 1e9) && amount(start.time, MAX_SCORE) && amount(start.endless, MAX_SCORE))) return null;
+  if (start && !amount(start.level ?? 1, MAX_LEVEL)) return null;
   if (start?.upgrades && !Object.entries(start.upgrades).every(([item, level]) => price({ item, level }))) return null;
-  if (!runs.every((r) => r && ID.test(r.id) && ['time', 'endless'].includes(r.mode) && amount(r.score, MAX_SCORE))) return null;
+  if (!runs.every((r) => r && ID.test(r.id) && ['time', 'endless', 'levels'].includes(r.mode) && amount(r.score, MAX_SCORE) && amount(r.level ?? 0, MAX_LEVEL))) return null;
   return [code, start && JSON.stringify(start), JSON.stringify(runs), JSON.stringify(buys.map((b) => ({ item: b.item, level: b.level, price: price(b) })))];
 }
 

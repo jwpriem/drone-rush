@@ -234,26 +234,31 @@ function skyMaterial() {
   return new ShaderMaterial({
     side: BackSide,
     depthWrite: false,
-    uniforms: { ...shared, uLow: { value: col(PALETTE.skyLow) }, uMid: { value: col(PALETTE.skyMid) } },
+    uniforms: { ...shared },
     vertexShader: `varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: /* glsl */ `
       ${GLSL_COMMON}
-      uniform vec3 uLow, uMid; varying vec3 vDir;
+      uniform vec3 uSkyLow, uSkyMid, uDisc, uCloudLow, uCloudHigh; uniform float uCloud, uStars; varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         float h = d.y + 0.03 * (fbm(d.xz * 3.0) - 0.5);
-        vec3 c = mix(uLow, uMid, smoothstep(0.02, 0.24, h));
+        vec3 c = mix(uSkyLow, uSkyMid, smoothstep(0.02, 0.24, h));
         c = mix(c, uSkyHigh, smoothstep(0.16, 0.55, h));
         float s = max(dot(d, uSunDir), 0.0);
         c = mix(c, uSun, pow(s, 60.0) * 0.8);
         c = mix(uStreetHaze * 1.15, c, smoothstep(0.35, 0.95, s) * 0.85 + 0.15);
-        c += vec3(1.0, 0.72, 0.35) * smoothstep(0.9988, 0.9992, s) * 0.9;
+        c += uDisc * smoothstep(0.9988, 0.9992, s) * 0.9;
+        vec2 grid = vec2(atan(d.x, -d.z) * 70.0, d.y * 70.0), star = floor(grid);
+        float spark = hash(star);
+        c += uStars * step(0.965, spark) * smoothstep(0.16, 0.05, length(fract(grid) - 0.5)) * (0.5 + 0.5 * sin(uTime * 2.0 + spark * 900.0)) * smoothstep(0.08, 0.3, d.y);
         // painted cloud bars, lit from below
         vec2 q = vec2(d.x / max(d.y + 0.12, 0.05), 1.0 / max(d.y + 0.12, 0.05));
         float f = fbm(vec2(q.x * 1.1 + uTime * 0.004, q.y * 2.6));
+        f += uCloud * 0.16;
         float cloud = smoothstep(0.52, 0.56, f) * 0.5 + smoothstep(0.62, 0.65, f) * 0.5;
-        vec3 lit = mix(vec3(0.95, 0.45, 0.42), vec3(0.42, 0.22, 0.52), smoothstep(0.1, 0.4, h));
-        c = mix(c, lit, cloud * 0.55 * smoothstep(0.03, 0.12, d.y) * smoothstep(0.7, 0.3, d.y));
+        vec3 lit = mix(uCloudLow, uCloudHigh, smoothstep(0.1, 0.4, h));
+        c = mix(c, lit, cloud * (0.55 + 0.35 * uCloud) * smoothstep(0.03, 0.12, d.y) * mix(smoothstep(0.7, 0.3, d.y), 1.0, uCloud));
+        c += vec3(0.42, 0.5, 0.6) * uLightning * (0.6 + 0.6 * cloud);
         gl_FragColor = vec4(c, 1.0);
       }`,
   });

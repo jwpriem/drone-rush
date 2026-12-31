@@ -1,11 +1,12 @@
 import { Item, Skin, isItem, maxLevel, nextPrice, priceOf } from '../game/shop';
 
-export type Mode = 'time' | 'endless';
+export type Mode = 'time' | 'endless' | 'levels';
+type Ranked = Exclude<Mode, 'levels'>;
 
 export interface SaveData {
   cash: number;
-  best: Record<Mode, number>;
-  /** Highest unlocked level; filled once levels exist. */
+  best: Record<Ranked, number>;
+  /** Highest unlocked level, counting from 1; one more than there are once all are finished. */
   level: number;
   /** Owned upgrades and colours with their level, e.g. {laser: 2, gold: 1}. */
   upgrades: Record<string, number>;
@@ -14,6 +15,8 @@ interface Run {
   id: string;
   mode: Mode;
   score: number;
+  /** The level this run finished. */
+  level?: number;
 }
 
 interface Buy {
@@ -104,17 +107,22 @@ export class SaveSystem {
     return true;
   }
 
-  /** Banks a finished run and reports whether it set a record. */
-  bank(mode: Mode, score: number) {
-    const record = score > this.data.best[mode];
+  /** Banks a run and reports whether it set a record, or finished a level for the first time. */
+  bank(mode: Mode, score: number, finished = 0) {
+    const record = mode === 'levels' ? finished >= this.data.level : score > this.data.best[mode];
     if (score > 0) {
-      if (SERVER) this.pending.push({ id: random(16).map((b) => b.toString(16).padStart(2, '0')).join(''), mode, score: Math.round(score) });
-      if (record) this.data.best[mode] = score;
-      this.data.cash += score;
+      if (SERVER) this.pending.push({ id: random(16).map((b) => b.toString(16).padStart(2, '0')).join(''), mode, score: Math.round(score), level: finished || undefined });
+      this.count({ mode, score, level: finished });
       this.store();
       void this.sync();
     }
     return record;
+  }
+
+  private count(r: Omit<Run, 'id'>) {
+    this.data.cash += r.score;
+    if (r.mode !== 'levels') this.data.best[r.mode] = Math.max(this.data.best[r.mode], r.score);
+    else if (r.level) this.data.level = Math.max(this.data.level, r.level + 1);
   }
 
   /** Sends what the server does not have yet and takes over its totals. Never throws. */
@@ -143,10 +151,7 @@ export class SaveSystem {
         this.pending = this.pending.filter((r) => !runs.includes(r));
         this.buys = this.buys.filter((b) => !buys.includes(b));
         this.take(progress);
-        for (const r of this.pending) {
-          this.data.cash += r.score;
-          this.data.best[r.mode] = Math.max(this.data.best[r.mode], r.score);
-        }
+        for (const r of this.pending) this.count(r);
         this.buys = this.buys.filter((b) => {
           const ok = nextPrice(this.data.upgrades, b.item) === priceOf(b.item, b.level) && priceOf(b.item, b.level) <= this.data.cash;
           if (ok) {
@@ -165,7 +170,7 @@ export class SaveSystem {
     const upgrades = { ...this.data.upgrades };
     for (const b of this.buys) upgrades[b.item] = Math.min(upgrades[b.item] ?? 0, b.level - 1);
     for (const item in upgrades) if (!upgrades[item]) delete upgrades[item];
-    return { cash: Math.max(0, this.data.cash - earned(this.pending) + spent(this.buys)), ...this.data.best, upgrades };
+    return { cash: Math.max(0, this.data.cash - earned(this.pending) + spent(this.buys)), ...this.data.best, level: this.data.level, upgrades };
   }
 
   /** Continues with the progress behind another code. The current progress is saved first. */
