@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Drone Rush</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #17102a; }
+      canvas { display: block; }
+      #views { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; }
+      #views button {
+        font: 600 14px/1 system-ui, sans-serif; color: #baf8ff; padding: 10px 14px; cursor: pointer;
+        background: rgba(16, 10, 34, 0.72); border: 1px solid #00f0ff66; border-radius: 3px;
+      }
+      #views button[aria-pressed='true'] { border-color: #ff007f; color: #fff; }
+      #views button:focus-visible { outline: 2px solid #00f0ff; outline-offset: 2px; }
+      body.shot #views { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="views">
+      <button data-view="a" aria-pressed="true">Moodboard</button>
+      <button data-view="chase" aria-pressed="false">In-game</button>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
