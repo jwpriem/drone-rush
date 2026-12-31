@@ -9,7 +9,7 @@ import { TargetField, VALUE } from './engine/TargetField';
 import { WeaponSystem } from './engine/WeaponSystem';
 import { WorldGenerator } from './engine/WorldGenerator';
 import { Input } from './game/Input';
-import { FREE, LEVELS, Level } from './game/levels';
+import { BossName, FREE, LEVELS, Level } from './game/levels';
 import { gear } from './game/shop';
 import { renderStyleShot } from './styleShot';
 import { PALETTE } from './style/palette';
@@ -44,13 +44,22 @@ if (shot === 'a' || shot === 'chase') {
 
 function startGame() {
   const field = new TargetField();
-  const boss = new Boss(field);
   const weapons = new WeaponSystem(field);
   const pilot = new DroneController();
   const input = new Input(stage);
   const save = new SaveSystem();
   const sound = new SoundManager();
-  sm.scene.add(field.group, boss.group, weapons.group, pilot.drone.group);
+  const bosses: Partial<Record<BossName, Boss>> = {};
+  /** Built when first needed, which is well before it appears. */
+  const bossFor = (name: BossName) => {
+    const made = bosses[name];
+    if (made) return made;
+    const b = new Boss(field, name);
+    sm.scene.add(b.group);
+    return (bosses[name] = b);
+  };
+  let boss = bossFor('storm');
+  sm.scene.add(field.group, weapons.group, pilot.drone.group);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let state: State = 'menu';
@@ -67,8 +76,8 @@ function startGame() {
   const level = (): Level | null => (run.mode === 'levels' ? LEVELS[run.stage] : null);
 
   const dress = (l: Level | null) => {
-    setTheme(l?.theme ?? 'dusk');
-    rain.mesh.visible = l?.theme === 'storm';
+    world.show(setTheme(l?.theme ?? 'dusk'));
+    rain.show(l?.theme === 'storm' ? 'rain' : l?.theme === 'volcano' ? 'embers' : null);
   };
   const clear = () => {
     field.clear();
@@ -82,6 +91,7 @@ function startGame() {
     weapons.gear = gear(save.data.upgrades);
     field.course = level() ?? FREE;
     clear();
+    boss = bossFor(level()?.boss ?? 'storm');
     dress(level());
     surge = 0;
     go('playing');
@@ -178,8 +188,16 @@ function startGame() {
         sound.alarm();
         hud.popup('Eindbaas!', PALETTE.magenta, at.set(0, 5, -30), sm.camera);
       }
-      const e = boss.update(dt, clock, pilot.position, pilot.sinceStunt === 0 || run.sinceCrash < 1.2 || run.outro > 0);
+      const e = boss.update(dt, clock, pilot.position, pilot.sinceStunt === 0 || run.sinceCrash < 2 || run.outro > 0);
       if (e.threw) sound.ball();
+      if (e.charging) sound.charge();
+      if (e.zapped) sound.zap();
+      if (e.wave) hud.popup('Mini-drones!', PALETTE.orange, at.copy(boss.position), sm.camera);
+      if (e.cleared && run.shields < 3) {
+        run.shields++;
+        sound.hoop(2);
+        hud.popup('Schild erbij!', PALETTE.cyan, above(), sm.camera);
+      }
       if (e.hit) hurt();
       if (e.fell) win();
       if (boss.dead && Math.random() < dt * 9) {
@@ -293,7 +311,7 @@ function startGame() {
       {
         cash: run.cash, mode: run.mode,
         note: run.mode === 'levels' ? `Level ${run.stage + 1}` : `Record ${money(Math.max(save.data.best[run.mode], run.cash))}`,
-        goal: !l ? null : boss.active ? { text: boss.dead ? 'Verslagen!' : boss.exposed ? 'Raak het rode hart!' : 'Raak de blauwe bollen!', left: boss.left, boss: true } : { text: l.boss ? 'Eindbaas' : 'Finish', left: Math.min(1, run.metres / l.length), boss: false },
+        goal: !l ? null : boss.active ? { text: boss.task, left: boss.left, boss: true } : { text: l.boss ? 'Eindbaas' : 'Finish', left: Math.min(1, run.metres / l.length), boss: false },
         time: run.time, shields: run.shields, mult: MULTS[run.level],
         combo: Math.max(0, run.combo), speed: speed * 3.6, boost: run.boost, boostState: run.boosting ? 'on' : run.boost < BOOST_READY ? 'empty' : '', aim: at.copy(pilot.position).setZ(-45).project(sm.camera), locked: !!weapons.locked,
       },
@@ -353,6 +371,11 @@ function startGame() {
     go('menu');
     run3d();
     await sm.compile([field.group, weapons.group, boss.group, rain.mesh]);
+    // the canyon and its boss, a piece at a time so the menu keeps moving
+    for (const make of [() => world.prepare('canyon').group, () => bossFor('volcano').group]) {
+      await new Promise((r) => setTimeout(r, 400));
+      if (state !== 'playing') await sm.compile([make()]);
+    }
     if (import.meta.env.PROD) void navigator.serviceWorker?.register('./sw.js').catch(() => {});
   }
   void open();
@@ -360,7 +383,7 @@ function startGame() {
   if (import.meta.env.DEV) {
     // lets tests fast-forward without rendering
     Object.assign(window, {
-      __game: { step, field, weapons, pilot, input, save, sound, boss, camera: sm.camera, get run() { return run; }, get state() { return state; }, stop: () => sm.renderer.setAnimationLoop(null), render: () => sm.render(), go },
+      __game: { step, field, weapons, pilot, input, save, sound, get boss() { return boss; }, world, camera: sm.camera, get run() { return run; }, get state() { return state; }, stop: () => sm.renderer.setAnimationLoop(null), render: () => sm.render(), go },
     });
   }
 }

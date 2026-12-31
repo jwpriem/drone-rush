@@ -5,22 +5,10 @@ import { GeoBuilder, KIND } from '../models/GeoBuilder';
 import { ATLAS, createBillboardAtlas } from '../style/billboards';
 import { PALETTE, col } from '../style/palette';
 import { GLSL_COMMON, shared, toonMaterial } from '../style/toon';
+import { canyonChunks, riverMaterial } from './canyon';
+import { CHUNK, CHUNKS, ROAD_Y, rng } from './layout';
 
-const CHUNK = 130;
-const CHUNKS = 5;
-export const ROAD_Y = -16;
 const STREET = 19; // half width between facades
-
-/** Small seeded generator: the same seed always gives the same street. */
-function rng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** Collects billboard quads that all sample one atlas texture. */
 class SignBuilder {
@@ -283,38 +271,70 @@ function signMaterial() {
   });
 }
 
+export type Place = 'city' | 'canyon';
+interface Scenery {
+  group: Group;
+  chunks: Group[];
+  floor: ShaderMaterial;
+}
+
 export class WorldGenerator {
   readonly group = new Group();
-  private chunks: Group[] = [];
-  private road = roadMaterial();
+  private places: Partial<Record<Place, Scenery>> = {};
+  private current: Scenery;
   private distance = 0;
 
   constructor() {
-    const signs = signMaterial();
-    for (let i = 0; i < CHUNKS; i++) {
-      const c = chunk(i);
-      c.group.add(new Mesh(c.signs, signs));
-      this.chunks.push(c.group);
-      this.group.add(c.group);
-    }
-    const road = new Mesh(new PlaneGeometry(400, 1200).rotateX(-Math.PI / 2), this.road);
-    road.position.set(0, ROAD_Y, -450);
-    this.group.add(road);
     const sky = new Mesh(new SphereGeometry(1, 48, 32), skyMaterial());
     sky.frustumCulled = false;
     sky.renderOrder = -10;
     this.group.add(sky);
+    this.current = this.prepare('city');
+    this.show('city');
+  }
+
+  /** Builds a place the first time it is needed. */
+  prepare(name: Place): Scenery {
+    const ready = this.places[name];
+    if (ready) return ready;
+    const group = new Group();
+    let chunks: Group[];
+    let floor: ShaderMaterial;
+    if (name === 'canyon') {
+      chunks = canyonChunks();
+      floor = riverMaterial();
+    } else {
+      const signs = signMaterial();
+      chunks = Array.from({ length: CHUNKS }, (_, i) => {
+        const c = chunk(i);
+        c.group.add(new Mesh(c.signs, signs));
+        return c.group;
+      });
+      floor = roadMaterial();
+    }
+    const ground = new Mesh(new PlaneGeometry(400, 1200).rotateX(-Math.PI / 2), floor);
+    ground.position.set(0, ROAD_Y, -450);
+    group.add(...chunks, ground);
+    group.visible = false;
+    this.group.add(group);
+    return (this.places[name] = { group, chunks, floor });
+  }
+
+  show(name: Place) {
+    this.current.group.visible = false;
+    this.current = this.prepare(name);
+    this.current.group.visible = true;
     this.advance(0);
   }
 
-  /** Moves the city towards the camera and recycles chunks that have passed. */
+  /** Moves the scenery towards the camera and recycles chunks that have passed. */
   advance(metres: number) {
     const total = CHUNK * CHUNKS;
     this.distance = (this.distance + metres) % total;
-    this.chunks.forEach((c, i) => {
+    this.current.chunks.forEach((c, i) => {
       const z = (((this.distance - i * CHUNK - CHUNK) % total) + total) % total;
       c.position.z = z - total + CHUNK * 2;
     });
-    this.road.uniforms.uScroll.value += metres;
+    this.current.floor.uniforms.uScroll.value += metres;
   }
 }

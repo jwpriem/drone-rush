@@ -20,11 +20,21 @@ const slab = (z: number, w: number, h: number): V3[] => [
 
 export const GENERATOR_X = 5.4;
 
+export interface BossSkin {
+  hull: string;
+  light: string;
+  rotor: string;
+  /** Extra plates and spikes. */
+  armour?: string;
+}
+export const BOSS_SKINS: Record<'storm' | 'volcano', BossSkin> = {
+  storm: { hull: '#3A2142', light: '#8A3560', rotor: PALETTE.magenta },
+  volcano: { hull: '#2A2230', light: '#B8461E', rotor: '#ff5a1e', armour: '#5A4650' },
+};
+
 /** The giant robot drone. Its face looks along +z, towards the player. */
-export function createBoss() {
+export function createBoss({ hull, light, rotor, armour }: BossSkin) {
   const b = new GeoBuilder();
-  const hull = '#3A2142';
-  const light = '#8A3560';
   b.loft([slab(-3.4, 1.6, 1.2), slab(-1.8, 3.1, 2.5), slab(1, 3.4, 2.7), slab(2.3, 2.6, 2.0)], true, (_s, i) => b.paint(i === 3 || i === 5 ? light : hull, i === 4 ? 0.8 : 1));
   for (const s of [-1, 1]) {
     b.with(new Matrix4().makeScale(s, 1, 1), () => {
@@ -50,11 +60,18 @@ export function createBoss() {
         ]);
         b.with(new Matrix4().makeTranslation(x, y, z), () => {
           b.lathe([[2, -0.35], [2.25, -0.2], [2.25, 0.25], [2, 0.38], [1.8, 0.25], [1.8, -0.25], [2, -0.35]], 28, (r) =>
-            r === 0 ? b.paint(PALETTE.magenta, 1.6, KIND.emissive) : b.paint(r === 2 ? '#57525f' : '#2b2836'),
+            r === 0 ? b.paint(rotor, 1.6, KIND.emissive) : b.paint(r === 2 ? '#57525f' : '#2b2836'),
           );
           b.paint('#2b2836').box(0, 0, 0, 3.7, 0.12, 0.3);
           b.box(0, 0, 0, 0.3, 0.12, 3.7);
         });
+      }
+      if (armour) {
+        // spiked shoulder plates and a second, longer pair of guns
+        b.paint(armour).box(3.7, 1.5, -0.4, 3.4, 0.7, 2.6, 0.8);
+        for (const x of [2.7, 3.8, 4.9]) b.with(new Matrix4().makeTranslation(x, 1.7, 0), () => b.paint(light).lathe([[0.45, 0], [0, 2.2]], 5));
+        b.paint(armour, 0.7).box(3.4, -1.7, 1.2, 0.9, 0.9, 5);
+        b.paint('#ff2d3a', 2, KIND.emissive).box(3.4, -1.7, 3.75, 0.55, 0.55, 0.1);
       }
       // cannon that throws the plasma balls
       b.paint('#23202f').box(2.1, -2.7, 1, 1, 1, 3);
@@ -62,7 +79,7 @@ export function createBoss() {
     });
   }
   const group = solid(b, 1.6);
-  const jet = flameMaterial(PALETTE.magenta, 1);
+  const jet = flameMaterial(rotor, 1);
   for (const x of [-7.9, 7.9]) {
     const f = flame(jet, 0.8, 5);
     f.rotation.x = Math.PI / 2;
