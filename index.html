@@ -3,25 +3,58 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#17102a" />
     <title>Drone Rush</title>
-    <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #17102a; }
-      canvas { display: block; }
-      #views { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 8px; }
-      #views button {
-        font: 600 14px/1 system-ui, sans-serif; color: #baf8ff; padding: 10px 14px; cursor: pointer;
-        background: rgba(16, 10, 34, 0.72); border: 1px solid #00f0ff66; border-radius: 3px;
-      }
-      #views button[aria-pressed='true'] { border-color: #ff007f; color: #fff; }
-      #views button:focus-visible { outline: 2px solid #00f0ff; outline-offset: 2px; }
-      body.shot #views { display: none; }
-    </style>
   </head>
-  <body>
-    <div id="views">
-      <button data-view="a" aria-pressed="true">Moodboard</button>
-      <button data-view="chase" aria-pressed="false">In-game</button>
+  <body data-state="menu">
+    <div id="stage"></div>
+
+    <div id="hud" aria-hidden="true">
+      <div class="panel cash"><b id="cash">$0</b><span>Best <i id="best">$0</i></span></div>
+      <div class="timer" id="timer"></div>
+      <div class="combo" id="combo"><span>Stunt combo</span><b id="mult">x1</b><div class="bar"><i id="comboBar"></i></div></div>
+      <svg id="reticle" viewBox="-60 -60 120 120">
+        <circle r="34" /><circle class="in" r="17" />
+        <path d="M0-52V-24M0 52V24M-52 0H-24M52 0H24" /><circle class="dot" r="2.4" />
+        <path class="hit" d="M-24-24-13-13M24-24 13-13M-24 24-13 13M24 24 13 13" />
+      </svg>
+      <div class="gauges">
+        <svg id="speedo" viewBox="-60 -60 120 120">
+          <circle class="glass" r="57" /><circle class="edge" r="57" />
+          <path class="track" d="M-32.5 32.5A46 46 0 1 1 32.5 32.5" pathLength="100" />
+          <path class="fill" id="speedArc" d="M-32.5 32.5A46 46 0 1 1 32.5 32.5" pathLength="100" />
+          <g id="ticks"></g><line id="needle" x1="0" y1="6" x2="0" y2="-36" /><circle class="hub" r="4" />
+          <text y="31" id="kmh">0</text><text y="43" class="unit">KM/H</text>
+        </svg>
+        <div class="cells"><label>Boost <kbd>Shift</kbd></label><div class="cell orange"><i id="boostBar"></i></div>
+          <label>Focus <kbd>C</kbd></label><div class="cell"><i id="focusBar"></i></div></div>
+      </div>
+      <div id="popups"></div>
     </div>
+
+    <main id="menu" class="screen">
+      <h1 class="logo" aria-label="Drone Rush"><span>DRONE</span><span>RUSH</span></h1>
+      <div class="modes" role="radiogroup" aria-label="Mode">
+        <label><input type="radio" name="mode" value="time" checked /><b>Time Attack</b><small>60 seconds, hoops add more</small></label>
+        <label><input type="radio" name="mode" value="endless" /><b>Endless Run</b><small>Three shields, no clock</small></label>
+      </div>
+      <button class="go" id="play">Play</button>
+      <dl class="keys">
+        <div><dt>WASD / arrows</dt><dd>Fly</dd></div><div><dt>Mouse</dt><dd>Aim</dd></div>
+        <div><dt>Click / Space</dt><dd>Fire</dd></div><div><dt>Shift</dt><dd>Boost</dd></div>
+        <div><dt>Q / E</dt><dd>Barrel roll</dd></div><div><dt>F</dt><dd>Flip</dd></div>
+        <div><dt>Right click / C</dt><dd>Slow motion</dd></div><div><dt>Esc</dt><dd>Pause</dd></div>
+      </dl>
+    </main>
+
+    <section id="paused" class="screen"><h2>Paused</h2><button class="go" id="resume">Resume</button><button class="plain" data-menu>Menu</button></section>
+
+    <section id="over" class="screen">
+      <h2 id="overTitle">Time up</h2>
+      <p class="total" id="total">$0</p><p id="record"></p>
+      <dl class="stats"><div><dt>Targets</dt><dd id="sTargets"></dd></div><div><dt>Hoops</dt><dd id="sHoops"></dd></div><div><dt>Stunt hits</dt><dd id="sStunts"></dd></div></dl>
+      <button class="go" id="again">Fly again</button><button class="plain" data-menu>Menu</button>
+    </section>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

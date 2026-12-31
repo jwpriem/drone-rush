@@ -1,0 +1,123 @@
+import '@fontsource/rajdhani/latin-600.css';
+import '@fontsource/rajdhani/latin-700.css';
+import '@fontsource/russo-one/latin.css';
+import './style.css';
+import type { PerspectiveCamera, Vector3 } from 'three';
+import type { Mode } from '../engine/SaveSystem';
+
+export type State = 'menu' | 'playing' | 'paused' | 'over';
+export const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+
+const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
+const SHIELD = '<svg viewBox="0 0 24 24"><path d="M12 2 21 6V12C21 17 17 20.5 12 22.5 7 20.5 3 17 3 12V6Z"/></svg>';
+
+export interface HudFrame {
+  cash: number;
+  best: number;
+  mode: Mode;
+  time: number;
+  shields: number;
+  mult: number;
+  combo: number;
+  speed: number;
+  boost: number;
+  focus: number;
+  aim: { x: number; y: number };
+  locked: boolean;
+}
+
+/** Everything drawn in the DOM: gauges, reticle, popups and the menu screens. */
+export class HudController {
+  private text = new Map<string, string>();
+  private spread = 0;
+  private hit = 0;
+
+  constructor(on: { play: (mode: Mode) => void; resume: () => void; menu: () => void }) {
+    const mode = () => (document.querySelector<HTMLInputElement>('[name=mode]:checked')?.value ?? 'time') as Mode;
+    $('play').addEventListener('click', () => on.play(mode()));
+    $('again').addEventListener('click', () => on.play(mode()));
+    $('resume').addEventListener('click', on.resume);
+    document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', on.menu));
+    $('ticks').innerHTML = Array.from({ length: 10 }, (_, i) => `<line y1="-40" y2="-36" transform="rotate(${-135 + i * 30})"/>`).join('');
+  }
+
+  show(state: State) {
+    document.body.dataset.state = state;
+    const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '' }[state];
+    if (focus) $(focus).focus({ preventScroll: true });
+    else (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  private set(id: string, value: string) {
+    if (this.text.get(id) === value) return false;
+    this.text.set(id, value);
+    $(id).textContent = value;
+    return true;
+  }
+
+  update(f: HudFrame, dt: number) {
+    this.set('cash', money(f.cash));
+    this.set('best', money(Math.max(f.best, f.cash)));
+    const timer = $('timer');
+    if (f.mode === 'time') {
+      this.set('timer', Math.max(0, f.time).toFixed(1));
+      timer.classList.toggle('low', f.time < 10);
+    } else {
+      const html = Array.from({ length: 3 }, (_, i) => (i < f.shields ? SHIELD : SHIELD.replace('<svg', '<svg class="gone"'))).join('');
+      if (this.text.get('timer') !== html) timer.innerHTML = html;
+      this.text.set('timer', html);
+      timer.classList.remove('low');
+    }
+    const combo = $('combo');
+    if (this.set('mult', `x${f.mult}`)) {
+      combo.classList.remove('pop');
+      void combo.offsetWidth; // restarts the animation
+      if (f.mult > 1) combo.classList.add('pop');
+    }
+    combo.classList.toggle('on', f.mult > 1);
+    $('comboBar').style.width = `${f.combo * 100}%`;
+    $('boostBar').style.width = `${f.boost * 100}%`;
+    $('focusBar').style.width = `${f.focus * 100}%`;
+
+    this.set('kmh', String(Math.round(f.speed)));
+    const k = Math.min(f.speed / 560, 1);
+    $('needle').setAttribute('transform', `rotate(${-135 + k * 270})`);
+    $('speedArc').style.strokeDasharray = `${k * 100} 200`;
+
+    this.spread = Math.max(0, this.spread - dt * 7);
+    this.hit = Math.max(0, this.hit - dt);
+    const r = $<SVGElement>('reticle');
+    r.style.transform = `translate(${(f.aim.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - f.aim.y * 0.5) * innerHeight}px) scale(${1 + this.spread * 0.3 - (f.locked ? 0.12 : 0)})`;
+    r.classList.toggle('lock', f.locked);
+    r.classList.toggle('hitting', this.hit > 0);
+  }
+
+  recoil() {
+    this.spread = 1;
+  }
+  hitmark() {
+    this.hit = 0.14;
+  }
+
+  popup(text: string, colour: string, at: Vector3, camera: PerspectiveCamera) {
+    const p = at.clone().project(camera);
+    const b = document.createElement('b');
+    b.textContent = text;
+    b.style.setProperty('--c', colour);
+    b.style.left = `${Math.min(92, Math.max(8, p.x * 50 + 50))}%`;
+    b.style.top = `${Math.min(80, Math.max(16, 50 - p.y * 50))}%`;
+    b.addEventListener('animationend', () => b.remove());
+    const box = $('popups');
+    if (box.childElementCount > 10) box.firstElementChild?.remove();
+    box.append(b);
+  }
+
+  result(r: { title: string; cash: number; record: boolean; bank: number; targets: number; hoops: number; stunts: number }) {
+    $('overTitle').textContent = r.title;
+    $('total').textContent = money(r.cash);
+    $('record').textContent = `${r.record ? 'New best run! ' : ''}Bank: ${money(r.bank)}`;
+    $('sTargets').textContent = String(r.targets);
+    $('sHoops').textContent = String(r.hoops);
+    $('sStunts').textContent = String(r.stunts);
+  }
+}

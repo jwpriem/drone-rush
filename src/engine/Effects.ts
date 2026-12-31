@@ -76,11 +76,11 @@ export class StuntHoop {
     this.material = new ShaderMaterial({
       ...additive,
       side: DoubleSide,
-      uniforms: { ...shared, uCyan: { value: col(PALETTE.cyan) }, uMagenta: { value: col('#ff0a90') } },
+      uniforms: { ...shared, uFlash: { value: 0 }, uCyan: { value: col(PALETTE.cyan) }, uMagenta: { value: col('#ff0a90') } },
       vertexShader: `varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
         ${GLSL_COMMON}
-        uniform vec3 uCyan, uMagenta; varying vec2 vP;
+        uniform vec3 uCyan, uMagenta; uniform float uFlash; varying vec2 vP;
         float line(float r, float at, float w) { float d = abs(r - at), aa = fwidth(r); return 1.0 - smoothstep(w, w + aa * 1.2, d); }
         float segs(float a, float n, float fill, float spin) { float f = abs(fract((a + spin) / 6.28318 * n) - 0.5); return 1.0 - smoothstep(fill * 0.5, fill * 0.5 + 0.01, f); }
         void main() {
@@ -93,10 +93,17 @@ export class StuntHoop {
           vec3 c = uCyan * (outer + inner) * 1.45 + vec3(0.6) * (line(r, 6.0, 0.045) + line(r, 3.0, 0.03));
           c += uCyan * (halo + ticks + film) + uMagenta * (arcs * 1.25 + exp(-abs(r - 6.62) * 3.5) * 0.22);
           float alpha = clamp(outer + inner + halo + ticks + arcs + film + 0.15 * exp(-abs(r - 6.62) * 3.5), 0.0, 1.0) * smoothstep(8.2, 7.2, r);
-          gl_FragColor = vec4(c, alpha);
+          float wave = line(r, 3.0 + (1.0 - uFlash) * 5.0, 0.25) * uFlash;
+          c = c * (1.0 + uFlash * 1.2) + vec3(1.0, 0.8, 0.95) * wave;
+          gl_FragColor = vec4(c, max(alpha, wave * 0.9));
         }`,
     });
     this.group.add(new Mesh(new PlaneGeometry(17, 17), this.material));
+  }
+
+  /** 1 right after the player passes, fading to 0. */
+  set flash(v: number) {
+    this.material.uniforms.uFlash.value = v;
   }
 }
 

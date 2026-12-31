@@ -1,5 +1,5 @@
 import {
-  DepthTexture, FloatType, HalfFloatType, NearestFilter, NoToneMapping, PerspectiveCamera, Scene, ShaderMaterial, Vector2, WebGLRenderTarget, WebGLRenderer,
+  DepthTexture, FloatType, HalfFloatType, MathUtils, NearestFilter, NoToneMapping, PerspectiveCamera, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -137,6 +137,10 @@ export class SceneManager {
   readonly camera = new PerspectiveCamera(58, 1, 0.3, 1400);
   readonly finish: FinishPass;
   private composer: EffectComposer;
+  private vanish = new Vector3();
+  private scale = 1;
+  private frameMs = 16;
+  private framesSeen = 0;
 
   constructor(parent: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -152,8 +156,27 @@ export class SceneManager {
     addEventListener('resize', () => this.resize());
   }
 
+  /** Centres the speed blur on the point where the street vanishes. */
+  focusBlur(amount: number) {
+    this.camera.updateMatrixWorld();
+    const p = this.camera.position;
+    this.vanish.set(p.x, p.y, p.z - 500).project(this.camera);
+    this.finish.uniforms.uCentre.value.set(MathUtils.clamp(this.vanish.x, -1, 1) * 0.5 + 0.5, MathUtils.clamp(this.vanish.y, -1, 1) * 0.5 + 0.5);
+    this.finish.uniforms.uBlur.value = amount;
+  }
+
+  /** Lowers the render resolution when frames keep arriving late, so slower GPUs stay playable. */
+  watchFrameTime(ms: number) {
+    if (ms > 250) return; // tab was hidden
+    this.frameMs += (ms - this.frameMs) * 0.05;
+    if (++this.framesSeen < 90 || this.frameMs < 21 || this.scale <= 0.5) return;
+    this.scale *= 0.8;
+    this.framesSeen = 0;
+    this.resize();
+  }
+
   private resize() {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75) * this.scale);
     this.renderer.setSize(innerWidth, innerHeight);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(innerWidth, innerHeight);
