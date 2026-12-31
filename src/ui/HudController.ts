@@ -32,12 +32,18 @@ export class HudController {
   private spread = 0;
   private hit = 0;
 
-  constructor(on: { play: (mode: Mode) => void; resume: () => void; menu: () => void }) {
+  constructor(on: { play: (mode: Mode) => void; resume: () => void; mute: () => boolean; menu: () => void }) {
     const mode = () => (document.querySelector<HTMLInputElement>('[name=mode]:checked')?.value ?? 'time') as Mode;
     $('play').addEventListener('click', () => on.play(mode()));
     $('again').addEventListener('click', () => on.play(mode()));
     $('resume').addEventListener('click', on.resume);
     document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', on.menu));
+    const mute = $('mute');
+    mute.addEventListener('click', () => {
+      this.showMuted(on.mute());
+      mute.blur();
+    });
+    addEventListener('keydown', (e) => e.code === 'KeyM' && !e.repeat && this.showMuted(on.mute()));
     $('ticks').innerHTML = Array.from({ length: 10 }, (_, i) => `<line y1="-40" y2="-36" transform="rotate(${-135 + i * 30})"/>`).join('');
   }
 
@@ -46,6 +52,11 @@ export class HudController {
     const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '' }[state];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  showMuted(muted: boolean) {
+    $('mute').classList.toggle('off', muted);
+    $('mute').setAttribute('aria-label', muted ? 'Geluid aan' : 'Geluid uit');
   }
 
   private set(id: string, value: string) {
