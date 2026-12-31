@@ -1,6 +1,6 @@
 import {
   AddEquation, BufferGeometry, CustomBlending, DoubleSide, Float32BufferAttribute, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor,
-  PerspectiveCamera, PlaneGeometry, ShaderMaterial, SrcAlphaFactor, Vector3, ZeroFactor,
+  PlaneGeometry, ShaderMaterial, SrcAlphaFactor, Vector3, ZeroFactor,
 } from 'three';
 import { laserBeam } from './Effects';
 import type { Target, TargetField } from './TargetField';
@@ -10,7 +10,8 @@ import { GLSL_COMMON, additive, shared } from '../style/toon';
 const BOLT_SPEED = 330;
 const BOLT_LENGTH = 7;
 const COOLDOWN = 0.13;
-const AIM_ASSIST = 0.075; // reticle radius in screen heights that locks onto a target
+const AIM_ASSIST = 1.6; // metres next to a target that still count as lined up
+const LOCK_RANGE = 140;
 
 interface Bolt {
   mesh: Mesh;
@@ -144,14 +145,13 @@ class Explosion {
 
 export class WeaponSystem {
   readonly group = new Group();
-  /** Target under the reticle, if any. */
+  /** Target straight ahead, if any. */
   locked: Target | null = null;
   private bolts: Bolt[] = [];
   private explosions = Array.from({ length: 12 }, () => new Explosion());
   private fuses: { target: Target; time: number }[] = [];
   private cooldown = 0;
   private side = 1;
-  private ray = new Vector3();
   private tmp = new Vector3();
 
   constructor(private field: TargetField) {
@@ -175,22 +175,17 @@ export class WeaponSystem {
     this.cooldown = 0;
   }
 
-  /** Finds what the reticle points at. Runs on real time, so aiming stays quick in slow motion. */
-  aim(camera: PerspectiveCamera, x: number, y: number) {
+  /** Locks the nearest target straight ahead of the drone. The lane is wider than the target, so close is good enough. */
+  aim(from: Vector3) {
     this.locked = null;
-    let best = Infinity;
+    let nearest = -LOCK_RANGE;
     for (const t of this.field.targets) {
-      if (!t.alive || t.group.position.z > -6 || t.group.position.z < -150) continue;
-      this.tmp.copy(t.group.position).project(camera);
-      const d = Math.hypot((this.tmp.x - x) * camera.aspect, this.tmp.y - y) / 2;
-      const size = t.radius / (camera.position.z - t.group.position.z) / (2 * Math.tan((camera.fov * Math.PI) / 360));
-      if (d < Math.max(AIM_ASSIST * 0.7, size + AIM_ASSIST * 0.35) && d < best) {
-        best = d;
-        this.locked = t;
-      }
+      const p = t.group.position;
+      if (!t.alive || p.z > -5 || p.z < nearest) continue;
+      if (Math.hypot(p.x - from.x, p.y - from.y) > t.radius + AIM_ASSIST) continue;
+      nearest = p.z;
+      this.locked = t;
     }
-    this.ray.set(x, y, 0.5).unproject(camera).sub(camera.position).normalize();
-    this.ray.multiplyScalar(130 / Math.max(0.2, -this.ray.z)).add(camera.position); // aim point far down the street
   }
 
   /** Returns true when a bolt left the cannon. */
@@ -203,7 +198,7 @@ export class WeaponSystem {
     b.pos.set(from.x + this.side * 0.75, from.y - 0.35, from.z - 2.6);
     this.side *= -1;
     b.lock = this.locked;
-    b.dir.copy(b.lock ? b.lock.group.position : this.ray).sub(b.pos).normalize();
+    b.dir.set(0, 0, -1);
     b.life = 0.55;
     b.mesh.visible = true;
     return true;

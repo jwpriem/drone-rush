@@ -21,7 +21,6 @@ export interface HudFrame {
   combo: number;
   speed: number;
   boost: number;
-  focus: number;
   aim: { x: number; y: number };
   locked: boolean;
 }
@@ -77,10 +76,9 @@ export class HudController {
     combo.classList.toggle('on', f.mult > 1);
     $('comboBar').style.width = `${f.combo * 100}%`;
     $('boostBar').style.width = `${f.boost * 100}%`;
-    $('focusBar').style.width = `${f.focus * 100}%`;
 
     this.set('kmh', String(Math.round(f.speed)));
-    const k = Math.min(f.speed / 560, 1);
+    const k = Math.min(f.speed / 400, 1);
     $('needle').setAttribute('transform', `rotate(${-135 + k * 270})`);
     $('speedArc').style.strokeDasharray = `${k * 100} 200`;
 

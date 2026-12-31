@@ -20,6 +20,8 @@ export class DroneController {
   private wobble = 0;
   private fov = 66;
   private look = new Vector3(0, 0, -30);
+  /** Where the finger wants the drone to be; null while the keyboard steers. */
+  private goal: { x: number; y: number } | null = null;
 
   get position() {
     return this.drone.group.position;
@@ -29,14 +31,33 @@ export class DroneController {
     this.position.set(0, 0, 0);
     this.velocity.set(0, 0, 0);
     this.stunt = null;
+    this.goal = null;
     this.sinceStunt = 99;
     this.shake = this.wobble = this.bank = this.pitch = 0;
+  }
+
+  /** Turns keys or a dragging finger into one steering direction. */
+  steer(keys: { x: number; y: number }, drag: { x: number; y: number }) {
+    if (keys.x || keys.y) this.goal = null;
+    else if (drag.x || drag.y) {
+      this.goal ??= { x: this.position.x, y: this.position.y };
+      this.goal.x = MathUtils.clamp(this.goal.x + drag.x * 38, -LIMIT.x, LIMIT.x);
+      this.goal.y = MathUtils.clamp(this.goal.y + drag.y * 38, LIMIT.yMin, LIMIT.yMax);
+    }
+    if (!this.goal) return keys;
+    const toward = (d: number) => MathUtils.clamp(d * 0.4, -1.4, 1.4);
+    return { x: toward(this.goal.x - this.position.x), y: toward(this.goal.y - this.position.y) };
+  }
+
+  /** One stunt button: roll the way you steer, otherwise flip. */
+  stuntNow(dirX: number) {
+    return Math.abs(dirX) > 0.25 ? this.startStunt('roll', Math.sign(dirX)) : this.startStunt('flip', 1);
   }
 
   startStunt(axis: Stunt['axis'], dir: number) {
     if (this.stunt) return false;
     this.stunt = { axis, dir, t: 0 };
-    if (axis === 'roll') this.velocity.x += dir * 16; // a roll doubles as a dodge
+    if (axis === 'roll') this.velocity.x += dir * 8;
     return true;
   }
 

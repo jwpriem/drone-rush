@@ -1,4 +1,4 @@
-import { DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { DoubleSide, Group, MathUtils, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { StuntHoop } from './Effects';
 import { GeoBuilder, KIND } from '../models/GeoBuilder';
 import { SKINS, createDrone } from '../models/drone';
@@ -7,7 +7,7 @@ import { GLSL_COMMON, additive, inkHullMaterial, shared, toonMaterial } from '..
 
 export type Kind = 'drone' | 'disc' | 'gold' | 'barrel';
 export const VALUE: Record<Kind, number> = { drone: 100, disc: 200, gold: 500, barrel: 150 };
-const RADIUS: Record<Kind, number> = { drone: 2.4, disc: 2.6, gold: 1.9, barrel: 1.9 };
+const RADIUS: Record<Kind, number> = { drone: 2.6, disc: 2.8, gold: 2.2, barrel: 2.2 };
 const POOL: Record<Kind, number> = { drone: 12, disc: 6, gold: 3, barrel: 6 };
 const SPAWN_Z = -270;
 
@@ -111,7 +111,9 @@ export class TargetField {
     const t = this.targets.find((q) => q.kind === kind && !q.alive);
     if (!t) return;
     t.alive = t.group.visible = true;
-    t.home.set(x, y, z);
+    // everything stays where the drone can line up with it
+    const reach = 10 - sway;
+    t.home.set(MathUtils.clamp(x, -reach, reach), MathUtils.clamp(y, -4, 9.5), z);
     t.phase = this.random() * 6.28;
     t.sway = sway;
     t.group.position.copy(t.home);
@@ -145,8 +147,8 @@ export class TargetField {
     if (pick < 0.32) {
       for (let i = 0; i < 3; i++) this.put('drone', x * 0.6 + (i - 1) * 6.5, y + (i % 2) * 2.5, z - i * 7, 1);
     } else if (pick < 0.62) {
-      this.put('disc', 0, y, z, 11);
-      this.put('disc', 0, 7 - y * 0.6, z - 24, 9);
+      this.put('disc', 0, y, z, 6);
+      this.put('disc', 0, 7 - y * 0.6, z - 24, 5);
     } else {
       this.put('barrel', x * 0.7, y, z);
       this.put('drone', x * 0.7 - 6, y + 1.5, z - 5, 1);
@@ -165,7 +167,7 @@ export class TargetField {
     for (const t of this.targets) {
       if (!t.alive) continue;
       t.home.z += metres;
-      const s = Math.sin(time * (t.kind === 'disc' ? 1.9 : 1.1) + t.phase);
+      const s = Math.sin(time * (t.kind === 'disc' ? 1.1 : 0.8) + t.phase);
       const before = t.group.position.x;
       t.group.position.set(t.home.x + s * t.sway, t.home.y + Math.sin(time * 1.6 + t.phase * 2) * 0.5, t.home.z);
       if (t.kind === 'drone') t.group.rotation.set(0.12, Math.PI, (t.group.position.x - before) * 2);
@@ -174,7 +176,7 @@ export class TargetField {
       // swept over the distance travelled this frame, so nothing slips through at high speed
       const dx = t.group.position.x - player.x;
       const dy = t.group.position.y - player.y;
-      if (t.home.z > -1.6 && t.home.z - metres < 1.6 && Math.hypot(dx, dy) < t.radius * 0.6 + 1.3) events.crash = t;
+      if (t.home.z > -1.6 && t.home.z - metres < 1.6 && Math.hypot(dx, dy) < t.radius * 0.45 + 1) events.crash = t;
       if (t.home.z > 14) this.retire(t);
     }
     for (const h of this.hoops) {
@@ -183,7 +185,7 @@ export class TargetField {
       p.z += metres;
       if (!h.passed && p.z >= 0) {
         h.passed = true;
-        if (Math.hypot(p.x - player.x, p.y - player.y) < h.hoop.radius) {
+        if (Math.hypot(p.x - player.x, p.y - player.y) < h.hoop.radius + 0.8) {
           events.hoops++;
           h.flash = 1;
         }

@@ -12,9 +12,9 @@ import { PALETTE } from './style/palette';
 import { shared } from './style/toon';
 import { HudController, State, money } from './ui/HudController';
 
-const CRUISE = 64; // metres per second
-const BOOST = 46;
-const SURGE = 26;
+const CRUISE = 46; // metres per second
+const BOOST = 32;
+const SURGE = 18;
 const RUN_TIME = 60;
 /** Hoops buy less and less time, so even a perfect run ends. */
 const hoopTime = (elapsed: number) => Math.max(0.5, 2.5 - elapsed / 45);
@@ -46,13 +46,12 @@ function startGame() {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let state: State = 'menu';
-  let clock = 0; // world time, slows down in focus
+  let clock = 0;
   let thrust = 0;
   let surge = 0;
-  let slow = 1;
   const newRun = (mode: Mode) => ({
     mode, cash: 0, time: RUN_TIME, elapsed: 0, shields: 3, level: 0, combo: 0, sinceHoop: 99, sinceCrash: 99,
-    boost: 1, focus: 1, boostLocked: false, focusLocked: false, targets: 0, hoops: 0, stunts: 0,
+    boost: 1, boostLocked: false, targets: 0, hoops: 0, stunts: 0,
   });
   let run = newRun('time');
 
@@ -102,18 +101,14 @@ function startGame() {
     return [next, on, next <= 0 || (locked && next < 0.25)];
   };
 
-  function play(real: number) {
+  function play(dt: number) {
+    const steer = pilot.steer(input, input.takeDrag());
     for (const a of input.take()) {
       if (a === 'pause') return go('paused');
-      if (a === 'flip') pilot.startStunt('flip', input.y < 0 ? -1 : 1);
-      else pilot.startStunt('roll', a === 'rollLeft' ? -1 : 1);
+      pilot.stuntNow(steer.x);
     }
     let boosting: boolean;
-    let focusing: boolean;
-    [run.boost, boosting, run.boostLocked] = meter(run.boost, input.boost, run.boostLocked, 0.3, 0.16, real);
-    [run.focus, focusing, run.focusLocked] = meter(run.focus, input.focus, run.focusLocked, 0.42, 0.11, real);
-    slow = MathUtils.damp(slow, focusing ? 0.4 : 1, 12, real);
-    const dt = real * slow;
+    [run.boost, boosting, run.boostLocked] = meter(run.boost, input.boost, run.boostLocked, 0.3, 0.16, dt);
     clock += dt;
 
     surge = Math.max(0, surge - dt * 0.55);
@@ -123,7 +118,7 @@ function startGame() {
     const speed = (CRUISE + thrust * BOOST + surge * SURGE * 0.4) * stumble;
     const metres = speed * dt;
 
-    pilot.update(dt, input, thrust, clock);
+    pilot.update(dt, steer, thrust, clock);
     const events = field.update(dt, metres, clock, pilot.position, run.mode === 'endless' || run.time > 2);
 
     run.sinceHoop += dt;
@@ -150,7 +145,7 @@ function startGame() {
     }
 
     sm.camera.updateMatrixWorld();
-    weapons.aim(sm.camera, input.aim.x, input.aim.y);
+    weapons.aim(pilot.position);
     if (input.fire && weapons.fire(pilot.position)) hud.recoil();
     for (const { target, chained } of weapons.update(dt, metres)) {
       run.targets++;
@@ -173,14 +168,14 @@ function startGame() {
     run.elapsed += dt;
     if (run.mode === 'time') run.time -= dt;
 
-    pilot.updateCamera(sm.camera, real, thrust, clock, calm);
+    pilot.updateCamera(sm.camera, dt, thrust, clock, calm);
     move(metres, 0.75 + thrust * 0.5, calm ? 0 : 0.07 + thrust * 0.07);
     hud.update(
       {
         cash: run.cash, best: save.data.best[run.mode], mode: run.mode, time: run.time, shields: run.shields, mult: MULTS[run.level],
-        combo: Math.max(0, run.combo), speed: speed * 3.6, boost: run.boost, focus: run.focus, aim: input.aim, locked: !!weapons.locked,
+        combo: Math.max(0, run.combo), speed: speed * 3.6, boost: run.boost, aim: at.copy(pilot.position).setZ(-45).project(sm.camera), locked: !!weapons.locked,
       },
-      real,
+      dt,
     );
     if (run.mode === 'time' ? run.time <= 0 : run.shields <= 0) endRun(run.mode === 'time' ? 'Time up' : 'Drone down');
   }

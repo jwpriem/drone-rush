@@ -6,16 +6,13 @@ High-speed 3D arcade game in the browser, built with Vite, TypeScript and Three.
 
 ## Controls
 
-| Input | Action |
-| --- | --- |
-| WASD / arrows | Fly |
-| Mouse | Aim |
-| Click / Space | Fire |
-| Shift | Boost |
-| Q / E | Barrel roll |
-| F | Flip |
-| Right click / C | Slow motion |
-| Esc / P | Pause |
+| Keyboard | iPad | Action |
+| --- | --- | --- |
+| Arrows / WASD | Slide a finger | Fly |
+| Space | Fire button | Shoot straight ahead |
+| Shift | Boost button | Boost |
+| F | Stunt button | Roll the way you steer, or flip |
+| Esc / P | Pause button | Pause |
 
 Hits during a stunt, or right after a hoop, raise the combo to x2, x4 and x8.
 
