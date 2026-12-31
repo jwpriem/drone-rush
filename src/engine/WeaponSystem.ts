@@ -148,6 +148,8 @@ export class WeaponSystem {
   locked: Target | null = null;
   private second: Target | null = null;
   gear: Gear = gear({});
+  /** How much of the standard aim assist is taken away, in metres. */
+  strict = 0;
   private bolts: Bolt[] = [];
   private explosions = Array.from({ length: 12 }, () => new Explosion());
   private fuses: { target: Target; time: number }[] = [];
@@ -184,7 +186,7 @@ export class WeaponSystem {
     for (const t of this.field.targets) {
       const p = t.group.position;
       if (!t.alive || p.z > -5 || p.z < -LOCK_RANGE) continue;
-      if (Math.hypot(p.x - from.x, p.y - from.y) > t.radius + this.gear.aimAssist) continue;
+      if (Math.hypot(p.x - from.x, p.y - from.y) > t.radius + this.gear.aimAssist - this.strict) continue;
       if (!this.locked || p.z > this.locked.group.position.z) {
         this.second = this.locked;
         this.locked = t;

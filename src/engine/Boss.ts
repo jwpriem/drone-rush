@@ -39,7 +39,7 @@ interface Mini {
   wait: number;
 }
 
-function ballMaterial(hex: string) {
+export function ballMaterial(hex: string) {
   return new ShaderMaterial({
     ...additive,
     side: DoubleSide,
@@ -80,6 +80,10 @@ export class Boss {
   private wave = false; // are there minis left of the last group
   private guarded = false; // shutters closed for the second time
   private age = 0;
+  private drift = 0;
+  private calm = 1; // multiplies the time between attacks
+  /** Second phase: faster, and three balls at a time. */
+  private rage = false;
   private wait = 0;
   private side = 1;
   private open = 0;
@@ -112,7 +116,7 @@ export class Boss {
       }
     };
     const plasma = ballMaterial('#ff7a1e');
-    pool(this.balls, 9, this.traits.ball, BALL_RADIUS, () => new Mesh(quad, plasma));
+    pool(this.balls, 12, this.traits.ball, BALL_RADIUS, () => new Mesh(quad, plasma));
     if (this.traits.laser) {
       pool(this.bolts, 8, BOLT_SPEED, 0.5, () => laserBeam([0, 0, 0], [0, 0, 1], '#ff2d3a', 0.34));
       this.warning = laserBeam([0, 0, 0], [0, 0, 1], '#ff2d3a', 0.1);
@@ -155,9 +159,12 @@ export class Boss {
   }
 
   /** `power` is how much faster than a new drone the player shoots; it is partly made up for, so upgrades still help. */
-  start(power: number) {
+  start(power: number, health = 1, calm = 1) {
     this.clear();
-    const factor = 1 + (power - 1) * 0.5;
+    const factor = (1 + (power - 1) * 0.5) * health;
+    this.calm = calm;
+    this.rage = false;
+    this.drift = 0;
     this.active = this.body.group.visible = true;
     this.age = this.open = this.flinch = 0;
     this.wait = 1.5;
@@ -198,7 +205,7 @@ export class Boss {
 
   /** Returns what happened in this step, for the sounds and the rules. */
   update(dt: number, time: number, player: Vector3, dodging: boolean) {
-    const events = { hit: false, threw: false, fell: false, charging: false, zapped: false, wave: false, cleared: false };
+    const events = { hit: false, threw: false, fell: false, raged: false, charging: false, zapped: false, wave: false, cleared: false };
     if (!this.active) return events;
     this.age += dt;
     this.flinch = Math.max(0, this.flinch - dt * 9);
@@ -211,9 +218,13 @@ export class Boss {
       this.body.group.rotation.x += dt * 0.35;
     } else {
       const arrive = 1 - Math.pow(1 - Math.min(this.age / 2.6, 1), 3);
-      const pace = angry ? 0.85 : 0.6;
-      p.set(Math.sin(this.age * pace) * 3, 2.6 + Math.sin(this.age * pace * 1.7) * 2.2 + (1 - arrive) * 24, HOME_Z - (1 - arrive) * 110);
-      this.body.group.rotation.set(0.05 + this.flinch * 0.03, Math.sin(this.age * 0.5) * 0.08, -Math.cos(this.age * pace) * 0.09 + Math.sin(time * 60) * this.flinch * 0.012);
+      if (!this.rage && this.left <= 0.5) {
+        this.rage = events.raged = true;
+        this.wait = 1.2;
+      }
+      this.drift += dt * (this.rage ? 1.05 : angry ? 0.85 : 0.6);
+      p.set(Math.sin(this.drift) * (this.rage ? 4 : 3), 2.6 + Math.sin(this.drift * 1.7) * 2.2 + (1 - arrive) * 24, HOME_Z - (1 - arrive) * 110);
+      this.body.group.rotation.set(0.05 + this.flinch * 0.03, Math.sin(this.age * 0.5) * 0.08, -Math.cos(this.drift) * 0.09 + Math.sin(time * 60) * this.flinch * 0.012);
 
       const fighting = arrive === 1;
       if (this.minis.length && fighting) this.fly(dt, time, player, events);
@@ -236,8 +247,9 @@ export class Boss {
       if (fighting && !this.dead) {
         this.wait -= dt;
         if (this.wait <= 0 && !this.aim.charge && !this.aim.bolts) {
-          this.wait = angry ? this.traits.angry : this.traits.wait;
+          this.wait = (angry ? this.traits.angry : this.traits.wait) * (this.rage ? 0.85 : 1) * this.calm;
           events.threw = this.throwBall(player);
+          if (this.rage) for (const x of [-6.5, 6.5]) this.throwBall(this.tmp.set(player.x + x, player.y, 0), false);
         }
         if (this.warning) this.shootLaser(dt, player, events);
       }
@@ -292,8 +304,8 @@ export class Boss {
     return true;
   }
 
-  private throwBall(player: Vector3) {
-    this.side *= -1;
+  private throwBall(player: Vector3, turn = true) {
+    if (turn) this.side *= -1;
     return this.launch(this.balls, this.mount(new Vector3(), this.side * 2.1, -2.7, 3), player);
   }
 
@@ -311,7 +323,7 @@ export class Boss {
     } else if ((a.wait -= dt) <= 0) {
       if (a.bolts) {
         events.zapped = this.launch(this.bolts, a.from, a.to);
-        a.wait = --a.bolts ? 0.11 : this.angry ? 4 : 5;
+        a.wait = --a.bolts ? 0.11 : (this.rage ? 3.2 : 4.6) * this.calm;
       } else {
         a.side *= -1;
         a.to.copy(player);
@@ -353,7 +365,7 @@ export class Boss {
       g.rotation.set(0.12, Math.PI, MathUtils.clamp((g.position.x - before) * 2, -0.6, 0.6));
       m.wait -= dt;
       if (m.wait <= 0) {
-        m.wait = 6;
+        m.wait = 6 * this.calm;
         events.threw = this.launch(this.sparks, g.position, player) || events.threw;
       }
     });

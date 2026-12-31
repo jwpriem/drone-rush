@@ -10,7 +10,7 @@ import { TargetField, VALUE } from './engine/TargetField';
 import { WeaponSystem } from './engine/WeaponSystem';
 import { WorldGenerator } from './engine/WorldGenerator';
 import { Input } from './game/Input';
-import { BossName, FREE, LEVELS, Level } from './game/levels';
+import { BossName, FREE, GRADES, LEVELS, Level, SAFE_HITS, STAR } from './game/levels';
 import { Gear, gear } from './game/shop';
 import { LAP, LAPS, PICKUPS, PRIZES, TRACKS } from './game/tracks';
 import { renderStyleShot } from './styleShot';
@@ -79,7 +79,7 @@ function startGame() {
   let lightning = 8;
   const newRun = (mode: Mode, stage = 0) => ({
     mode, stage, metres: 0, finish: false, outro: 0, cash: 0, time: RUN_TIME, elapsed: 0, shields: 3, level: 0, combo: 0, sinceHoop: 99, sinceCrash: 99,
-    boost: 1, boosting: false, targets: 0, hoops: 0, stunts: 0, thrust: 0, order: '',
+    boost: 1, boosting: false, targets: 0, hoops: 0, stunts: 0, thrust: 0, order: '', hits: 0, top: 0, maxShields: 3, grade: GRADES.normal,
   });
   let run = newRun('time');
   /** The level being played, or null in the other modes. */
@@ -100,7 +100,12 @@ function startGame() {
     sound.unlock();
     run = newRun(mode, stage);
     weapons.gear = gear(save.data.upgrades);
-    field.course = level() ?? FREE;
+    const l = level();
+    const g = (run.grade = GRADES[save.grade]);
+    field.course = l ? { ...l, guns: l.guns * g.danger, walls: Math.min(0.5, l.walls * g.danger), canyon: ['canyon', 'crystal', 'volcano'].includes(l.theme) } : FREE;
+    // only the standard help shrinks, never what was bought
+    weapons.strict = l ? gear({}).aimAssist * (1 - Math.min(1, l.forgive * g.forgive)) : 0;
+    if (l) run.shields = run.maxShields = g.shields;
     clear();
     boss = bossFor(level()?.boss ?? 'storm');
     if (mode === 'race') raceKit().start(TRACKS[stage], stage, boostGain(weapons.gear) - boostGain(gear({})));
@@ -169,17 +174,21 @@ function startGame() {
     if (run.mode === 'race') return endRace();
     const won = run.outro > 0;
     const l = level();
-    if (won && l) run.cash += l.bonus;
+    const bonus = won && l ? Math.round(l.bonus * run.grade.bonus) : 0;
+    run.cash += bonus;
+    const stars = won ? STAR.done | (run.hits <= SAFE_HITS ? STAR.safe : 0) | (run.top === MULTS.length - 1 ? STAR.combo : 0) : 0;
+    if (stars) save.shine(run.stage + 1, stars);
     const record = save.bank(run.mode, run.cash, won ? run.stage + 1 : 0);
     sound.finish(record || won);
     const next = won && run.stage + 1 < LEVELS.length;
-    const news = !won ? (record ? 'Nieuw record! ' : '') : `Bonus ${money(l!.bonus)}. ${record && next ? `Level ${run.stage + 2} is open! ` : ''}`;
-    hud.result({ title, news, again: next ? 'Volgend level' : won ? 'Kies een level' : 'Nog een keer', cash: run.cash, bank: save.data.cash, targets: run.targets, hoops: run.hoops, stunts: run.stunts });
+    const news = !won ? (record ? 'Nieuw record! ' : '') : `Bonus ${money(bonus)}. ${record && next ? `Level ${run.stage + 2} is open! ` : ''}`;
+    hud.result({ title, news, again: next ? 'Volgend level' : won ? 'Kies een level' : 'Nog een keer', cash: run.cash, bank: save.data.cash, targets: run.targets, hoops: run.hoops, stunts: run.stunts, stars: l ? stars : undefined });
     go('over');
   };
 
   const raiseCombo = () => {
     run.level = Math.min(run.level + 1, MULTS.length - 1);
+    run.top = Math.max(run.top, run.level);
     run.combo = 1;
   };
 
@@ -191,6 +200,7 @@ function startGame() {
     pilot.hit();
     sound.crash();
     run.sinceCrash = 0;
+    run.hits++;
     run.level = run.combo = 0;
     surge = 0;
     const shielded = run.mode !== 'time' && run.mode !== 'race';
@@ -209,18 +219,23 @@ function startGame() {
     if (l.boss) {
       if (!run.finish && run.metres > l.length) {
         run.finish = true;
-        run.shields = 3;
+        run.shields = run.maxShields;
         const g = weapons.gear;
-        boss.start((0.13 / g.cooldown) * (g.twin ? 2 : 1));
+        boss.start((0.13 / g.cooldown) * (g.twin ? 2 : 1), run.grade.health, run.grade.calm);
         sound.alarm();
         hud.popup('Eindbaas!', PALETTE.magenta, at.set(0, 5, -30), sm.camera);
       }
       const e = boss.update(dt, clock, pilot.position, pilot.sinceStunt === 0 || run.sinceCrash < 2 || run.outro > 0);
       if (e.threw) sound.ball();
+      if (e.raged && !boss.dead) {
+        sound.alarm();
+        pilot.kick(0.5);
+        hud.popup('De eindbaas is boos!', PALETTE.magenta, at.copy(boss.position), sm.camera);
+      }
       if (e.charging) sound.charge();
       if (e.zapped) sound.zap();
       if (e.wave) hud.popup('Mini-drones!', PALETTE.orange, at.copy(boss.position), sm.camera);
-      if (e.cleared && run.shields < 3) {
+      if (e.cleared && run.shields < run.maxShields) {
         run.shields++;
         sound.hoop(2);
         hud.popup('Schild erbij!', PALETTE.cyan, above(), sm.camera);
@@ -332,14 +347,24 @@ function startGame() {
     run.thrust = MathUtils.damp(run.thrust, run.boosting ? 1 : 0, 5, dt);
     const power = racing ? run.thrust : thrust; // in a race a hoop or turbo adds its own speed
     const push = racing ? (racing.turbo ? TURBO : 0) + surge * SURGE : surge * SURGE * 0.4;
-    const speed = waiting ? 0 : ((l ?? FREE).cruise + power * weapons.gear.boostSpeed + push) * stumble;
+    // a level starts calm and gets faster all the way to the finish
+    const cruise = l ? l.cruise + l.ramp * run.grade.ramp * Math.min(1, run.metres / l.length) : FREE.cruise;
+    const speed = waiting ? 0 : (cruise + power * weapons.gear.boostSpeed + push) * stumble;
     const metres = speed * dt;
 
     pilot.update(dt, steer, thrust, clock);
     sound.hum(thrust, steer.x);
     const events = field.update(dt, metres, clock, pilot.position, l ? !run.finish && l.length - run.metres > (l.boss ? 200 : 330) : run.mode === 'endless' || (run.mode === 'time' && run.time > 2));
     if (racing) followRace(racing, dt, metres);
-    if (l) follow(l, dt, metres);
+    if (l) {
+      const h = field.hazards.update(dt, metres, clock, pilot.position, run.grade.shots);
+      if (h.warned) sound.charge();
+      if (h.fired) sound.spit();
+      // a stunt dodges a shot, but a wall stays a wall
+      const safe = run.sinceCrash < 1.5 || run.outro > 0;
+      if (!safe && (h.crash || (h.shot && pilot.sinceStunt > 0.2))) hurt();
+      follow(l, dt, metres);
+    }
 
     run.sinceHoop += dt;
     if (events.hoops && racing) {
@@ -417,7 +442,7 @@ function startGame() {
         },
         note: run.mode === 'race' ? `Ronde ${Math.min(LAPS, Math.floor(run.metres / LAP) + 1)} van ${LAPS}` : run.mode === 'levels' ? `Level ${run.stage + 1}` : `Record ${money(Math.max(save.data.best[run.mode], run.cash))}`,
         goal: !l ? null : boss.active ? { text: boss.task, left: boss.left, boss: true } : { text: l.boss ? 'Eindbaas' : 'Finish', left: Math.min(1, run.metres / l.length), boss: false },
-        time: run.time, shields: run.shields, mult: MULTS[run.level],
+        time: run.time, shields: run.shields, maxShields: run.maxShields, mult: MULTS[run.level],
         combo: Math.max(0, run.combo), speed: speed * 3.6, boost: run.boost, boostState: run.boosting ? 'on' : run.boost < BOOST_READY ? 'empty' : '', aim: at.copy(pilot.position).setZ(-45).project(sm.camera), locked: !!weapons.locked,
       },
       dt,
