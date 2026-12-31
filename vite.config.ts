@@ -2,5 +2,5 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
-  build: { outDir: 'dist', chunkSizeWarningLimit: 900 },
+  build: { outDir: 'dist', target: ['es2020', 'safari15'], chunkSizeWarningLimit: 900 },
 });
