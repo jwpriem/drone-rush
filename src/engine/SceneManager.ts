@@ -1,11 +1,12 @@
 import {
-  DepthTexture, FloatType, HalfFloatType, NearestFilter, NoToneMapping, PerspectiveCamera, Scene, ShaderMaterial, Vector2, WebGLRenderTarget, WebGLRenderer,
+  DepthTexture, FloatType, HalfFloatType, MathUtils, NearestFilter, NoToneMapping, PerspectiveCamera, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { PALETTE, col } from '../style/palette';
 
+const TOUCH = matchMedia('(any-pointer: coarse)').matches;
 const fullscreen = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 /** Renders the scene, then draws ink lines wherever the depth buffer folds or breaks. */
@@ -16,7 +17,7 @@ class InkedScenePass extends Pass {
 
   constructor(private scene: Scene, private camera: PerspectiveCamera) {
     super();
-    this.target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+    this.target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: TOUCH ? 2 : 4 });
     this.target.depthTexture = new DepthTexture(1, 1, FloatType);
     this.target.depthTexture.minFilter = this.target.depthTexture.magFilter = NearestFilter;
     this.ink = new ShaderMaterial({
@@ -137,6 +138,12 @@ export class SceneManager {
   readonly camera = new PerspectiveCamera(58, 1, 0.3, 1400);
   readonly finish: FinishPass;
   private composer: EffectComposer;
+  private vanish = new Vector3();
+  private scale = 1;
+  private frameMs = 16;
+  private framesSeen = 0;
+  private triedAt = 0;
+  private settled = false;
 
   constructor(parent: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -152,8 +159,36 @@ export class SceneManager {
     addEventListener('resize', () => this.resize());
   }
 
+  /** Centres the speed blur on the point where the street vanishes. */
+  focusBlur(amount: number) {
+    this.camera.updateMatrixWorld();
+    const p = this.camera.position;
+    this.vanish.set(p.x, p.y, p.z - 500).project(this.camera);
+    this.finish.uniforms.uCentre.value.set(MathUtils.clamp(this.vanish.x, -1, 1) * 0.5 + 0.5, MathUtils.clamp(this.vanish.y, -1, 1) * 0.5 + 0.5);
+    this.finish.uniforms.uBlur.value = amount;
+  }
+
+  /** Lowers the render resolution when frames keep arriving late, so slower GPUs stay playable. */
+  watchFrameTime(ms: number) {
+    if (ms > 250) return; // tab was hidden
+    this.frameMs += (ms - this.frameMs) * 0.05;
+    if (this.settled || ++this.framesSeen < 90) return;
+    this.framesSeen = 0;
+    if (this.triedAt && this.frameMs > this.triedAt * 0.92) {
+      this.scale /= 0.8; // no gain, so something else caps the rate (battery saver): take the sharper picture
+      this.settled = true;
+    } else if (this.frameMs < 21 || this.scale <= 0.5) {
+      this.triedAt = 0;
+      return;
+    } else {
+      this.triedAt = this.frameMs;
+      this.scale *= 0.8;
+    }
+    this.resize();
+  }
+
   private resize() {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.4 : 1.75) * this.scale);
     this.renderer.setSize(innerWidth, innerHeight);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(innerWidth, innerHeight);
