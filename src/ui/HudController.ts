@@ -4,8 +4,9 @@ import '@fontsource/russo-one/latin.css';
 import './style.css';
 import type { PerspectiveCamera, Vector3 } from 'three';
 import type { Mode, SaveSystem } from '../engine/SaveSystem';
+import { COLOURS, Item, UPGRADES, maxLevel, nextPrice } from '../game/shop';
 
-export type State = 'menu' | 'playing' | 'paused' | 'over' | 'code';
+export type State = 'menu' | 'playing' | 'paused' | 'over' | 'code' | 'shop';
 export const money = (n: number) => `$${Math.round(n).toLocaleString('nl-NL')}`;
 export const decimal = (n: number) => n.toFixed(1).replace('.', ',');
 
@@ -32,13 +33,25 @@ export class HudController {
   private spread = 0;
   private hit = 0;
 
-  constructor(on: { play: (mode: Mode) => void; resume: () => void; mute: () => boolean; menu: () => void; code: () => void }) {
+  constructor(
+    private on: {
+      play: (mode: Mode) => void;
+      resume: () => void;
+      mute: () => boolean;
+      menu: () => void;
+      code: () => void;
+      shop: () => void;
+      buy: (item: Item) => boolean;
+    },
+  ) {
     const mode = () => (document.querySelector<HTMLInputElement>('[name=mode]:checked')?.value ?? 'time') as Mode;
     $('play').addEventListener('click', () => on.play(mode()));
     $('again').addEventListener('click', () => on.play(mode()));
+    $('shopPlay').addEventListener('click', () => on.play(mode()));
     $('resume').addEventListener('click', on.resume);
     document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', on.menu));
     $('openCode').addEventListener('click', on.code);
+    document.querySelectorAll('[data-shop]').forEach((b) => b.addEventListener('click', on.shop));
     const mute = $('mute');
     mute.addEventListener('click', () => {
       this.showMuted(on.mute());
@@ -50,7 +63,7 @@ export class HudController {
 
   show(state: State) {
     document.body.dataset.state = state;
-    const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '', code: '' }[state];
+    const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '', code: '', shop: '' }[state];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -136,7 +149,7 @@ export class HudController {
           ? 'Je punten zijn opgeslagen. Schrijf de code op, dan kun je op een andere iPad verder spelen.'
           : 'Je punten staan nog alleen op dit apparaat. Ze worden opgeslagen zodra er internet is.';
     };
-    save.onChange = draw;
+    save.watch(draw);
     draw();
     $('codeForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -151,6 +164,71 @@ export class HudController {
       }[result];
       if (result === 'ok') input.value = '';
     });
+  }
+
+  /** The hangar: a row per upgrade and a button per colour. A colour that is not owned yet is bought and put on in one tap. */
+  bindShop(save: SaveSystem) {
+    const button = (label: string, act: () => void) => {
+      const b = document.createElement('button');
+      b.className = 'buy';
+      b.innerHTML = label;
+      b.addEventListener('click', act);
+      return b;
+    };
+    const rows = UPGRADES.map((u) => {
+      const row = document.createElement('div');
+      row.className = 'upgrade';
+      row.innerHTML = `<svg viewBox="0 0 24 24"><path d="${u.icon}"/></svg><div><b>${u.name}</b><span class="pips" role="img">${'<i></i>'.repeat(maxLevel(u.item))}</span><small></small></div>`;
+      const buy = button('', () => {
+        if (!this.on.buy(u.item)) return;
+        row.classList.remove('bought');
+        void row.offsetWidth; // restarts the animation
+        row.classList.add('bought');
+      });
+      row.append(buy);
+      $('upgrades').append(row);
+      return { ...u, row, buy };
+    });
+    const colours = COLOURS.map((c) => {
+      const b = button(`<i style="--c:${c.swatch}"></i><b>${c.name}</b><small></small>`, () => {
+        if (c.skin === 'start' || save.data.upgrades[c.skin] || this.on.buy(c.skin)) save.wear(c.skin);
+      });
+      b.className = 'colour';
+      $('colours').append(b);
+      return { ...c, b };
+    });
+
+    const draw = () => {
+      const { cash, upgrades } = save.data;
+      $('shopCash').textContent = money(cash);
+      let affordable = false;
+      const offer = (b: HTMLButtonElement, price: number | null) => {
+        b.disabled = price !== null && price > cash;
+        affordable ||= price !== null && price <= cash;
+      };
+      for (const r of rows) {
+        const level = upgrades[r.item] ?? 0;
+        const price = nextPrice(upgrades, r.item);
+        r.row.querySelectorAll('.pips i').forEach((p, i) => p.classList.toggle('on', i < level));
+        r.row.querySelector('.pips')!.setAttribute('aria-label', `Niveau ${level} van ${maxLevel(r.item)}`);
+        r.row.querySelector('small')!.textContent = price === null ? 'Helemaal klaar!' : price > cash ? `${r.next[level]}. Nog ${money(price - cash)} sparen` : r.next[level];
+        r.buy.textContent = price === null ? 'Max' : money(price);
+        r.buy.setAttribute('aria-label', price === null ? `${r.name} is klaar` : `Koop ${r.name} voor ${money(price)}`);
+        offer(r.buy, price);
+        r.buy.disabled ||= price === null;
+      }
+      for (const c of colours) {
+        const price = c.skin === 'start' ? null : nextPrice(upgrades, c.skin);
+        const worn = save.skin === c.skin;
+        c.b.classList.toggle('worn', worn);
+        c.b.setAttribute('aria-pressed', String(worn));
+        c.b.querySelector('small')!.textContent = worn ? 'Aan' : price === null ? 'Kies' : money(price);
+        offer(c.b, price);
+      }
+      document.querySelectorAll('[data-shop]').forEach((b) => b.classList.toggle('new', affordable));
+    };
+    save.watch(draw);
+    draw();
   }
 
   result(r: { title: string; cash: number; record: boolean; bank: number; targets: number; hoops: number; stunts: number }) {

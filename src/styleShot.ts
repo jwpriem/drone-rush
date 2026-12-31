@@ -11,7 +11,7 @@ type View = 'a' | 'chase';
 /** Frozen, staged scenes (`?shot=a`, `?shot=chase`) to compare the look with the moodboard. */
 export function renderStyleShot(sm: SceneManager, world: WorldGenerator, streaks: SpeedStreaks, v: View) {
   const hoop = new StuntHoop();
-  const player = createDrone(SKINS.player, { hero: true, ink: 1.5, jets: true });
+  const player = createDrone(SKINS.start, { hero: true, ink: 1.5, jets: true });
   const rivalInHoop = createDrone(SKINS.rival, { hero: true, ink: 1 });
   const rivalAbove = createDrone(SKINS.rival, { hero: true, ink: 1 });
   const jet = createJet();

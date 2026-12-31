@@ -1,4 +1,5 @@
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { Material, MathUtils, Mesh, PerspectiveCamera, Vector3 } from 'three';
+import type { Skin } from '../game/shop';
 import { SKINS, createDrone } from '../models/drone';
 
 type Stunt = { axis: 'roll' | 'flip'; dir: number; t: number };
@@ -9,7 +10,8 @@ const damp = MathUtils.damp;
 
 /** Arcade flight: direct control, automatic levelling, stunts on top of the normal attitude. */
 export class DroneController {
-  readonly drone = createDrone(SKINS.player, { hero: true, ink: 1.5, jets: true });
+  drone = this.build('start');
+  private skin: Skin = 'start';
   readonly velocity = new Vector3();
   /** Seconds since the last stunt ended; 0 while one is running. */
   sinceStunt = 99;
@@ -22,6 +24,27 @@ export class DroneController {
   private look = new Vector3(0, 0, -30);
   /** Where the finger wants the drone to be; null while the keyboard steers. */
   private goal: { x: number; y: number } | null = null;
+
+  private build(skin: Skin) {
+    return createDrone(SKINS[skin], { hero: true, ink: 1.5, jets: true });
+  }
+
+  /** Swaps the drone for one in another colour, in the same place. */
+  wear(skin: Skin) {
+    if (skin === this.skin) return;
+    this.skin = skin;
+    const old = this.drone.group;
+    this.drone = this.build(skin);
+    this.drone.group.position.copy(old.position);
+    this.drone.group.rotation.copy(old.rotation);
+    old.parent?.add(this.drone.group);
+    old.removeFromParent();
+    old.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.geometry.dispose();
+      (o.material as Material).dispose();
+    });
+  }
 
   get position() {
     return this.drone.group.position;

@@ -1,19 +1,25 @@
 // Neon Function between the game and the database, so no credentials reach the browser.
-// POST {code, start?, runs} -> progress. Without `start` an unknown code gives 404.
+// POST {code, start?, runs, buys?} -> progress. Without `start` an unknown code gives 404.
+import PRICES from './prices.json' with { type: 'json' };
+
 const CODE = /^[2-9A-HJ-NP-Z]{8}$/;
 const ID = /^[0-9a-f]{32}$/;
 const MAX_SCORE = 1e7;
 
 const reply = (status, body) =>
   Response.json(body, { status, headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
+/** Turns "item at this level" into a priced purchase; the price never comes from the browser. */
+const price = (b) => (b && Object.hasOwn(PRICES, b.item) && Number.isInteger(b.level) && PRICES[b.item][b.level - 1]) || 0;
 const amount = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
 
 function parse(text) {
-  const { code, start = null, runs = [] } = JSON.parse(text);
+  const { code, start = null, runs = [], buys = [] } = JSON.parse(text);
   if (typeof code !== 'string' || !CODE.test(code) || !Array.isArray(runs) || runs.length > 50) return null;
+  if (!Array.isArray(buys) || buys.length > 50 || !buys.every(price)) return null;
   if (start && !(amount(start.cash, 1e9) && amount(start.time, MAX_SCORE) && amount(start.endless, MAX_SCORE))) return null;
+  if (start?.upgrades && !Object.entries(start.upgrades).every(([item, level]) => price({ item, level }))) return null;
   if (!runs.every((r) => r && ID.test(r.id) && ['time', 'endless'].includes(r.mode) && amount(r.score, MAX_SCORE))) return null;
-  return [code, start && JSON.stringify(start), JSON.stringify(runs)];
+  return [code, start && JSON.stringify(start), JSON.stringify(runs), JSON.stringify(buys.map((b) => ({ item: b.item, level: b.level, price: price(b) })))];
 }
 
 export default async function handler(request) {
@@ -32,7 +38,7 @@ export default async function handler(request) {
   const res = await fetch(`https://${new URL(db).hostname}/sql`, {
     method: 'POST',
     headers: { 'Neon-Connection-String': db },
-    body: JSON.stringify({ query: 'select sync_progress($1, $2::jsonb, $3::jsonb)::text as progress', params }),
+    body: JSON.stringify({ query: 'select sync_progress($1, $2::jsonb, $3::jsonb, $4::jsonb)::text as progress', params }),
   });
   if (!res.ok) {
     console.error('database', res.status, await res.text());

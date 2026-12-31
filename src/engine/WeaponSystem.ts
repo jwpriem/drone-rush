@@ -4,13 +4,12 @@ import {
 } from 'three';
 import { laserBeam } from './Effects';
 import type { Target, TargetField } from './TargetField';
+import { Gear, gear } from '../game/shop';
 import { PALETTE, col } from '../style/palette';
 import { GLSL_COMMON, additive, shared } from '../style/toon';
 
 const BOLT_SPEED = 330;
 const BOLT_LENGTH = 7;
-const COOLDOWN = 0.13;
-const AIM_ASSIST = 1.6; // metres next to a target that still count as lined up
 const LOCK_RANGE = 140;
 
 interface Bolt {
@@ -145,8 +144,10 @@ class Explosion {
 
 export class WeaponSystem {
   readonly group = new Group();
-  /** Target straight ahead, if any. */
+  /** Nearest target straight ahead, if any, and the one behind it for the second laser. */
   locked: Target | null = null;
+  private second: Target | null = null;
+  gear: Gear = gear({});
   private bolts: Bolt[] = [];
   private explosions = Array.from({ length: 12 }, () => new Explosion());
   private fuses: { target: Target; time: number }[] = [];
@@ -171,33 +172,39 @@ export class WeaponSystem {
     }
     for (const e of this.explosions) e.group.visible = false;
     this.fuses.length = 0;
-    this.locked = null;
+    this.locked = this.second = null;
     this.cooldown = 0;
   }
 
   /** Locks the nearest target straight ahead of the drone. The lane is wider than the target, so close is good enough. */
   aim(from: Vector3) {
-    this.locked = null;
-    let nearest = -LOCK_RANGE;
+    this.locked = this.second = null;
     for (const t of this.field.targets) {
       const p = t.group.position;
-      if (!t.alive || p.z > -5 || p.z < nearest) continue;
-      if (Math.hypot(p.x - from.x, p.y - from.y) > t.radius + AIM_ASSIST) continue;
-      nearest = p.z;
-      this.locked = t;
+      if (!t.alive || p.z > -5 || p.z < -LOCK_RANGE) continue;
+      if (Math.hypot(p.x - from.x, p.y - from.y) > t.radius + this.gear.aimAssist) continue;
+      if (!this.locked || p.z > this.locked.group.position.z) {
+        this.second = this.locked;
+        this.locked = t;
+      } else if (!this.second || p.z > this.second.group.position.z) this.second = t;
     }
   }
 
   /** Returns true when a bolt left the cannon. */
   fire(from: Vector3) {
-    if (this.cooldown > 0) return false;
+    if (this.cooldown > 0 || !this.shoot(from, this.locked)) return false;
+    if (this.gear.twin) this.shoot(from, this.second ?? this.locked);
+    this.cooldown = this.gear.cooldown;
+    return true;
+  }
+
+  private shoot(from: Vector3, target: Target | null) {
     const i = this.bolts.findIndex((b, k) => b.life <= 0 && k % 2 === (this.side > 0 ? 0 : 1));
     if (i < 0) return false;
     const b = this.bolts[i];
-    this.cooldown = COOLDOWN;
     b.pos.set(from.x + this.side * 0.75, from.y - 0.35, from.z - 2.6);
     this.side *= -1;
-    b.lock = this.locked;
+    b.lock = target;
     b.dir.set(0, 0, -1);
     b.life = 0.55;
     b.mesh.visible = true;
