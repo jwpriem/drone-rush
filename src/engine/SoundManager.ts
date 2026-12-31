@@ -212,6 +212,11 @@ export class SoundManager {
     this.tone({ type: 'square', from: go ? 880 : 440, time: go ? 0.6 : 0.2, gain: 0.09 });
   }
 
+  /** A red drone shoots. */
+  spit() {
+    this.tone({ type: 'square', from: 420, to: 120, time: 0.22, gain: 0.07 });
+  }
+
   /** Rising whine that warns of the boss's laser. */
   charge() {
     this.tone({ type: 'sawtooth', from: 220, to: 940, time: 0.75, gain: 0.07 });

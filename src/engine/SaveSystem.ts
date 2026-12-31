@@ -1,3 +1,4 @@
+import type { Grade } from '../game/levels';
 import { Item, Skin, isItem, maxLevel, nextPrice, priceOf } from '../game/shop';
 
 export type Mode = 'time' | 'endless' | 'levels' | 'race';
@@ -49,6 +50,9 @@ export class SaveSystem {
   private chosen: Skin = 'start'; // stays on this device
   /** Best place per race track; stays on this device. */
   readonly places: Record<string, number> = {};
+  /** Stars per level as bits, and the chosen difficulty; both stay on this device too. */
+  readonly stars: Record<number, number> = {};
+  grade: Grade = 'normal';
   private known = false; // does the server have this code
   private job: Promise<void> | null = null;
 
@@ -62,6 +66,8 @@ export class SaveSystem {
       if (typeof raw?.skin === 'string') this.chosen = raw.skin;
       this.known = raw?.known === true;
       for (const [track, place] of Object.entries(raw?.places ?? {})) if (num(place)) this.places[track] = num(place);
+      for (const [level, bits] of Object.entries(raw?.stars ?? {})) if (num(bits)) this.stars[Number(level)] = num(bits) & 7;
+      if (['easy', 'normal', 'hard'].includes(raw?.grade)) this.grade = raw.grade;
     } catch {
       /* keep defaults */
     }
@@ -121,6 +127,17 @@ export class SaveSystem {
       void this.sync();
     }
     return record;
+  }
+
+  /** Adds stars to a level; stars from earlier runs stay. */
+  shine(level: number, bits: number) {
+    this.stars[level] = (this.stars[level] ?? 0) | bits;
+    this.store();
+    this.changed();
+  }
+  choose(grade: Grade) {
+    this.grade = grade;
+    this.store();
   }
 
   /** Banks the prize of a race and reports whether the place is a new best. The server knows it as a level that was not finished: that only adds money. */
@@ -226,7 +243,7 @@ export class SaveSystem {
 
   private store() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ ...this.data, code: this.code, known: this.known, pending: this.pending, buys: this.buys, skin: this.chosen, places: this.places }));
+      localStorage.setItem(KEY, JSON.stringify({ ...this.data, code: this.code, known: this.known, pending: this.pending, buys: this.buys, skin: this.chosen, places: this.places, stars: this.stars, grade: this.grade }));
     } catch {
       /* private mode */
     }

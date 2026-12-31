@@ -1,7 +1,7 @@
 import './style.css';
 import type { PerspectiveCamera, Vector3 } from 'three';
 import type { Mode, SaveSystem } from '../engine/SaveSystem';
-import { LEVELS } from '../game/levels';
+import { GRADES, Grade, LEVELS, SAFE_HITS, STAR } from '../game/levels';
 import { PICKUPS, Pickup, TRACKS } from '../game/tracks';
 import { COLOURS, Item, UPGRADES, maxLevel, nextPrice } from '../game/shop';
 
@@ -10,6 +10,8 @@ export const money = (n: number) => `$${Math.round(n).toLocaleString('nl-NL')}`;
 export const decimal = (n: number) => n.toFixed(1).replace('.', ',');
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
+const stars = (bits: number) => Object.values(STAR).filter((b) => bits & b).length;
+const row = (n: number) => '★'.repeat(n) + `<i>${'★'.repeat(3 - n)}</i>`;
 const SHIELD = '<svg viewBox="0 0 24 24"><path d="M12 2 21 6V12C21 17 17 20.5 12 22.5 7 20.5 3 17 3 12V6Z"/></svg>';
 
 export interface HudFrame {
@@ -19,6 +21,8 @@ export interface HudFrame {
   mode: Mode;
   time: number;
   shields: number;
+  /** Shields at the start, so lost ones can be shown. */
+  maxShields: number;
   mult: number;
   combo: number;
   speed: number;
@@ -105,7 +109,7 @@ export class HudController {
       this.set('timer', decimal(Math.max(0, f.time)));
       timer.classList.toggle('low', f.time < 10);
     } else {
-      const html = Array.from({ length: 3 }, (_, i) => (i < f.shields ? SHIELD : SHIELD.replace('<svg', '<svg class="gone"'))).join('');
+      const html = Array.from({ length: f.maxShields }, (_, i) => (i < f.shields ? SHIELD : SHIELD.replace('<svg', '<svg class="gone"'))).join('');
       if (this.text.get('timer') !== html) timer.innerHTML = html;
       this.text.set('timer', html);
       timer.classList.remove('low');
@@ -209,10 +213,16 @@ export class HudController {
 
   /** One card per level: locked, open or finished. */
   bindLevels(save: SaveSystem) {
+    for (const [id, g] of Object.entries(GRADES)) {
+      const label = document.createElement('label');
+      label.innerHTML = `<input type="radio" name="grade" value="${id}" ${id === save.grade ? 'checked' : ''} /><b>${g.name}</b>`;
+      label.querySelector('input')!.addEventListener('change', () => save.choose(id as Grade));
+      $('grades').append(label);
+    }
     const cards = LEVELS.map((l, i) => {
       const b = document.createElement('button');
       b.className = `level ${l.theme}`;
-      b.innerHTML = `<span>${i + 1}</span><b>${l.name}</b><small></small>`;
+      b.innerHTML = `<span>${i + 1}</span><em></em><b>${l.name}</b><small></small>`;
       b.addEventListener('click', () => this.on.level(i));
       $('levelCards').append(b);
       return b;
@@ -224,6 +234,9 @@ export class HudController {
         b.disabled = !open;
         b.classList.toggle('done', done);
         b.querySelector('small')!.textContent = done ? 'Gehaald!' : open ? LEVELS[i].hint : `Haal eerst level ${i}`;
+        const n = done || save.stars[i + 1] ? stars(save.stars[i + 1] ?? STAR.done) : 0;
+        b.querySelector('em')!.innerHTML = open ? row(n) : '';
+        b.querySelector('em')!.setAttribute('aria-label', `${n} van 3 sterren`);
       });
     save.watch(draw);
     draw();
@@ -315,7 +328,9 @@ export class HudController {
     draw();
   }
 
-  result(r: { title: string; news: string; again: string; cash: number; bank: number; targets: number; hoops: number; stunts: number }) {
+  result(r: { title: string; news: string; again: string; cash: number; bank: number; targets: number; hoops: number; stunts: number; stars?: number }) {
+    const goals: [number, string][] = [[STAR.done, 'Gehaald'], [STAR.safe, `Hoogstens ${SAFE_HITS} keer geraakt`], [STAR.combo, 'Combo x8']];
+    $('stars').innerHTML = r.stars === undefined ? '' : goals.map(([bit, text]) => `<span class="${r.stars! & bit ? 'on' : ''}"><b>★</b>${text}</span>`).join('');
     $('overTitle').textContent = r.title;
     $('again').textContent = r.again;
     $('total').textContent = money(r.cash);

@@ -1,17 +1,18 @@
 import { DoubleSide, Group, MathUtils, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import { StuntHoop } from './Effects';
+import { Hazards } from './Hazards';
 import { GeoBuilder, KIND } from '../models/GeoBuilder';
 import { SKINS, createDrone } from '../models/drone';
 import { PALETTE, col } from '../style/palette';
 import { FREE } from '../game/levels';
 import { GLSL_COMMON, additive, inkHullMaterial, shared, toonMaterial } from '../style/toon';
 
-type Spawned = 'drone' | 'disc' | 'gold' | 'barrel';
+type Spawned = 'drone' | 'gunner' | 'disc' | 'gold' | 'barrel';
 /** A `part` is a weak spot of the boss and a `mini` one of its small drones; the boss moves both itself. */
 export type Kind = Spawned | 'part' | 'mini';
-export const VALUE: Record<Kind, number> = { drone: 100, disc: 200, gold: 500, barrel: 150, part: 1000, mini: 300 };
-const RADIUS: Record<Spawned, number> = { drone: 2.6, disc: 2.8, gold: 2.2, barrel: 2.2 };
-const POOL: Record<Spawned, number> = { drone: 12, disc: 6, gold: 3, barrel: 6 };
+export const VALUE: Record<Kind, number> = { drone: 100, gunner: 250, disc: 200, gold: 500, barrel: 150, part: 1000, mini: 300 };
+const RADIUS: Record<Spawned, number> = { drone: 2.6, gunner: 2.6, disc: 2.8, gold: 2.2, barrel: 2.2 };
+const POOL: Record<Spawned, number> = { drone: 12, gunner: 5, disc: 6, gold: 3, barrel: 6 };
 const SPAWN_Z = -270;
 
 export interface Target {
@@ -81,12 +82,14 @@ export class TargetField {
   readonly targets: Target[] = [];
   readonly hoops: { hoop: StuntHoop; active: boolean; passed: boolean; flash: number }[] = [];
   /** How busy the course is; set per level. */
-  course: { gap: number; mix: [number, number] } = FREE;
+  course: { gap: number; mix: [number, number]; guns: number; walls: number; canyon?: boolean } = FREE;
+  readonly hazards = new Hazards();
   private untilNext = 0;
   private beat = 0;
 
   constructor(private random: () => number = Math.random) {
-    const proto: Record<Spawned, Group> = { drone: createDrone(SKINS.rival, { hero: true, ink: 1 }).group, disc: disc(), gold: goldPrize(), barrel: barrel() };
+    this.group.add(this.hazards.group);
+    const proto: Record<Spawned, Group> = { drone: createDrone(SKINS.rival, { hero: true, ink: 1 }).group, gunner: createDrone(SKINS.mini, { hero: true, ink: 1.2 }).group, disc: disc(), gold: goldPrize(), barrel: barrel() };
     for (const kind of Object.keys(POOL) as Spawned[]) {
       for (let i = 0; i < POOL[kind]; i++) {
         const group = proto[kind].clone(); // geometry and materials stay shared
@@ -106,6 +109,7 @@ export class TargetField {
   clear() {
     for (const t of this.targets) this.retire(t);
     for (const h of this.hoops) h.active = h.hoop.group.visible = false;
+    this.hazards.clear();
     this.untilNext = 0;
     this.beat = 0;
   }
@@ -126,7 +130,8 @@ export class TargetField {
   }
 
   put(kind: Spawned, x: number, y: number, z: number, sway = 0) {
-    const t = this.targets.find((q) => q.kind === kind && !q.alive);
+    const armed = kind === 'drone' && this.random() < this.course.guns;
+    const t = (armed && this.targets.find((q) => q.kind === 'gunner' && !q.alive)) || this.targets.find((q) => q.kind === kind && !q.alive);
     if (!t) return;
     t.alive = t.group.visible = true;
     // everything stays where the drone can line up with it
@@ -137,6 +142,7 @@ export class TargetField {
     t.sway = sway;
     t.group.position.copy(t.home);
     t.group.rotation.set(0, 0, 0);
+    if (t.kind === 'gunner') this.hazards.arm(t, 1.7 + this.random() * 0.6);
   }
 
   putHoop(x: number, y: number, z: number, scale = 1) {
@@ -156,6 +162,10 @@ export class TargetField {
     const x = (r() - 0.5) * 15;
     const y = -2 + r() * 10;
     const z = SPAWN_Z;
+    if (this.beat > 1 && r() < this.course.walls) {
+      this.beat++;
+      return this.hazards.spawn(z, !!this.course.canyon, r);
+    }
     if (this.beat++ % 2 === 0) {
       this.putHoop(x, y, z);
       if (r() < 0.3) this.put('gold', -x * 1.15, 9 - y * 0.8, z - 26);
@@ -190,7 +200,7 @@ export class TargetField {
       const s = Math.sin(time * (t.kind === 'disc' ? 1.1 : 0.8) + t.phase);
       const before = t.group.position.x;
       t.group.position.set(t.home.x + s * t.sway, t.home.y + Math.sin(time * 1.6 + t.phase * 2) * 0.5, t.home.z);
-      if (t.kind === 'drone') t.group.rotation.set(0.12, Math.PI, (t.group.position.x - before) * 2);
+      if (t.kind === 'drone' || t.kind === 'gunner') t.group.rotation.set(0.12, Math.PI, (t.group.position.x - before) * 2);
       if (t.kind === 'gold') t.group.rotation.set(0.35, time * 3, 0.2);
       if (t.kind === 'barrel') t.group.rotation.set(time * 0.9, t.phase, 0.5);
       // swept over the distance travelled this frame, so nothing slips through at high speed

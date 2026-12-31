@@ -23,6 +23,10 @@ Zonsondergang, Neonnacht and Onweer each have their own light, speed and mix of 
 
 Rotskloof, Kristalkloof and Vulkaan play in a canyon (`src/engine/canyon.ts`) instead of the city. Vulkaan ends with a harder boss: it also fires a laser, after a red line has shown where, and sends out mini drones. Shooting down all of them gives a shield back. Halfway its core it hides once more until the last mini drones are gone.
 
+Every level gets faster towards the finish. Red drones shoot after a red glow (a stunt dodges it), and fences, narrow gaps and falling rocks have to be flown around (`src/engine/Hazards.ts`). Later levels forgive less when a shot is a little off. Both bosses have a second, faster phase halfway. Makkelijk, Normaal and Moeilijk scale all of this (`GRADES` in `src/game/levels.ts`).
+
+A level has three stars: finished, hit at most once, and a combo of x8. Stars and the chosen difficulty stay on the device.
+
 ## Race
 
 Three laps against five other drones on one of three tracks (`src/game/tracks.ts`, rules in `src/engine/Race.ts`). Boxes hold a turbo, rocket, shield or lightning, which the big button uses. Hoops give speed, a stunt dodges a rocket. The others speed up when they fall behind and ease off when they lead. The prize goes into the piggy bank; the best place per track stays on the device.
