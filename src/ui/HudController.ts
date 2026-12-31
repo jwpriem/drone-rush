@@ -2,9 +2,10 @@ import './style.css';
 import type { PerspectiveCamera, Vector3 } from 'three';
 import type { Mode, SaveSystem } from '../engine/SaveSystem';
 import { LEVELS } from '../game/levels';
+import { PICKUPS, Pickup, TRACKS } from '../game/tracks';
 import { COLOURS, Item, UPGRADES, maxLevel, nextPrice } from '../game/shop';
 
-export type State = 'menu' | 'playing' | 'paused' | 'over' | 'code' | 'shop' | 'levels';
+export type State = 'menu' | 'playing' | 'paused' | 'over' | 'code' | 'shop' | 'levels' | 'tracks';
 export const money = (n: number) => `$${Math.round(n).toLocaleString('nl-NL')}`;
 export const decimal = (n: number) => n.toFixed(1).replace('.', ',');
 
@@ -25,6 +26,8 @@ export interface HudFrame {
   boostState: '' | 'on' | 'empty';
   /** Bar under the shields: way to the finish, or what is left of the boss. */
   goal: { text: string; left: number; boss: boolean } | null;
+  /** Only in a race: own place, what the player holds, and where everybody is, from 0 to 1. */
+  race: { place: number; item: Pickup | null; marks: { at: number; colour: string }[] } | null;
   aim: { x: number; y: number };
   locked: boolean;
 }
@@ -34,11 +37,13 @@ export class HudController {
   private text = new Map<string, string>();
   private spread = 0;
   private hit = 0;
+  private fire = ''; // the normal face of the fire button
 
   constructor(
     private on: {
       play: (mode: Mode) => void;
       level: (index: number) => void;
+      track: (index: number) => void;
       again: () => void;
       resume: () => void;
       mute: () => boolean;
@@ -67,7 +72,7 @@ export class HudController {
 
   show(state: State) {
     document.body.dataset.state = state;
-    const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '', code: '', shop: '', levels: '' }[state];
+    const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '', code: '', shop: '', levels: '', tracks: '' }[state];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -85,7 +90,8 @@ export class HudController {
   }
 
   update(f: HudFrame, dt: number) {
-    this.set('cash', money(f.cash));
+    this.set('cash', f.race ? `${f.race.place}e` : money(f.cash));
+    this.showRace(f.race);
     this.set('best', f.note);
     const goal = $('goal');
     goal.hidden = !f.goal;
@@ -127,6 +133,29 @@ export class HudController {
     r.style.transform = `translate(${(f.aim.x * 0.5 + 0.5) * w}px, ${(0.5 - f.aim.y * 0.5) * h}px) scale(${1 + this.spread * 0.3 - (f.locked ? 0.12 : 0)})`;
     r.classList.toggle('lock', f.locked);
     r.classList.toggle('hitting', this.hit > 0);
+  }
+
+  private showRace(race: HudFrame['race']) {
+    document.body.classList.toggle('race', !!race);
+    const held = race?.item ?? null;
+    const key = race ? (held ?? 'none') : 'fire';
+    if (this.text.get('item') !== key) {
+      this.text.set('item', key);
+      const b = $('fireButton');
+      this.fire ||= b.innerHTML;
+      const face = held ? `<svg viewBox="0 0 24 24"><path d="${PICKUPS[held].icon}"/></svg>${PICKUPS[held].name}` : '';
+      b.innerHTML = race ? face || '<span>Pak een doos</span>' : this.fire;
+      b.classList.toggle('empty', !!race && !held);
+      $('item').innerHTML = face;
+    }
+    if (!race) return;
+    const map = $('marks');
+    while (map.childElementCount < race.marks.length) map.append(document.createElement('i'));
+    race.marks.forEach((m, i) => {
+      const dot = map.children[i] as HTMLElement;
+      dot.style.left = `${Math.min(1, m.at) * 100}%`;
+      dot.style.background = m.colour;
+    });
   }
 
   recoil() {
@@ -195,6 +224,27 @@ export class HudController {
         b.disabled = !open;
         b.classList.toggle('done', done);
         b.querySelector('small')!.textContent = done ? 'Gehaald!' : open ? LEVELS[i].hint : `Haal eerst level ${i}`;
+      });
+    save.watch(draw);
+    draw();
+  }
+
+  /** One card per race track, with the best place so far. */
+  bindTracks(save: SaveSystem) {
+    const cards = TRACKS.map((t, i) => {
+      const b = document.createElement('button');
+      b.className = `level ${t.theme}`;
+      b.innerHTML = `<span></span><b>${t.name}</b><small></small>`;
+      b.addEventListener('click', () => this.on.track(i));
+      $('trackCards').append(b);
+      return b;
+    });
+    const draw = () =>
+      cards.forEach((b, i) => {
+        const best = save.places[TRACKS[i].name];
+        b.classList.toggle('done', best === 1);
+        b.querySelector('span')!.textContent = best ? `${best}e` : '';
+        b.querySelector('small')!.textContent = best === 1 ? 'Gewonnen!' : TRACKS[i].hint;
       });
     save.watch(draw);
     draw();

@@ -22,6 +22,8 @@
     <div id="hud" aria-hidden="true">
       <div class="panel cash"><b id="cash">$0</b><span id="best"></span></div>
       <div class="timer" id="timer"></div>
+      <div class="held" id="item"></div>
+      <div class="map"><div id="marks"></div></div>
       <div class="goal" id="goal"><span id="goalText"></span><div><i id="goalBar"></i></div></div>
       <div class="combo" id="combo"><span>Stuntcombo</span><b id="mult">x1</b><div class="bar"><i id="comboBar"></i></div></div>
       <svg id="reticle" viewBox="-60 -60 120 120">
@@ -46,7 +48,7 @@
       <button class="pause" data-press="pause" aria-label="Pauze"><svg viewBox="0 0 24 24"><path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z" /></svg></button>
       <button class="boost" id="boostButton" data-press="boost"><svg viewBox="0 0 24 24"><path d="M4 5l8 7-8 7zM12 5l8 7-8 7z" /></svg>Boost</button>
       <button class="stunt" data-press="stunt"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8h-3a5 5 0 1 1-5-5v4l7-5.5L12 0z" /></svg>Stunt</button>
-      <button class="fire" data-press="fire"><svg viewBox="0 0 24 24"><path d="M10.5 1h3v7h-3zM10.5 16h3v7h-3zM1 10.5h7v3H1zM16 10.5h7v3h-7zM10 10h4v4h-4z" /></svg>Schiet</button>
+      <button class="fire" id="fireButton" data-press="fire"><svg viewBox="0 0 24 24"><path d="M10.5 1h3v7h-3zM10.5 16h3v7h-3zM1 10.5h7v3H1zM16 10.5h7v3h-7zM10 10h4v4h-4z" /></svg>Schiet</button>
     </div>
 
     <button id="mute" aria-label="Geluid uit">
@@ -57,7 +59,8 @@
       <h1 class="logo" aria-label="Drone Rush"><span>DRONE</span><span>RUSH</span></h1>
       <div class="modes" role="radiogroup" aria-label="Spelsoort">
         <label><input type="radio" name="mode" value="levels" checked /><b>Levels</b><small>Versla de eindbaas</small></label>
-        <label><input type="radio" name="mode" value="time" /><b>Tijdrace</b><small>Vlieg door ringen voor extra tijd</small></label>
+        <label><input type="radio" name="mode" value="race" /><b>Race</b><small>Versla vijf andere drones</small></label>
+        <label><input type="radio" name="mode" value="time" /><b>Tijdrace</b><small>Ringen geven extra tijd</small></label>
         <label><input type="radio" name="mode" value="endless" /><b>Eindeloos</b><small>Je hebt drie schilden</small></label>
       </div>
       <div class="row"><button class="go" id="play">Spelen</button><button class="go alt" data-shop>Hangar</button></div>
@@ -83,7 +86,14 @@
 
     <section id="levels" class="screen">
       <h2>Kies een level</h2>
-      <div id="levelCards"></div>
+      <div id="levelCards" class="cards"></div>
+      <button class="plain" data-menu>Menu</button>
+    </section>
+
+    <section id="tracks" class="screen">
+      <h2>Kies een baan</h2>
+      <div id="trackCards" class="cards"></div>
+      <p class="note">Pak een doos en gebruik wat erin zit met de grote knop. Ringen maken je sneller.</p>
       <button class="plain" data-menu>Menu</button>
     </section>
 
