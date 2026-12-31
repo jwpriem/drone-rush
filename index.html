@@ -53,7 +53,20 @@
         <div><dt>Shift</dt><dd>Boost</dd></div><div><dt>F</dt><dd>Stunt</dd></div>
       </dl>
       <p class="keys for-touch">Schuif met je vinger om te vliegen. Houd Schiet ingedrukt om te schieten.</p>
+      <button class="plain" id="openCode" hidden>Mijn code</button>
     </main>
+
+    <section id="code" class="screen">
+      <h2>Mijn code</h2>
+      <p class="mycode" id="myCode"></p>
+      <p class="note" id="codeNote"></p>
+      <form id="codeForm">
+        <label for="codeInput">Heb je al een code?</label>
+        <div><input id="codeInput" maxlength="9" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" /><button class="go">Ophalen</button></div>
+        <p class="note" id="codeResult" role="status"></p>
+      </form>
+      <button class="plain" data-menu>Menu</button>
+    </section>
 
     <section id="paused" class="screen"><h2>Pauze</h2><button class="go" id="resume">Verder</button><button class="plain" data-menu>Menu</button></section>
 

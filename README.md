@@ -26,6 +26,21 @@ npm run build   # type check + bundle into dist/
 
 Add `?shot=a` (moodboard composition) or `?shot=chase` (in-game camera) to freeze the scene for screenshots.
 
+## Saved progress
+
+Progress is stored on the device first and copied to a Neon Postgres database (project `drone-rush`, Frankfurt) when there is internet. A player is a random 8-character code, without a name, e-mail or password. Entering that code under "Mijn code" continues the same progress on another device.
+
+- `neon/schema.sql`: tables plus `sync_progress`, which books runs once and returns the totals. `level` and `upgrades` are ready for the levels and the shop.
+- `neon/save`: the Neon Function between the game and the database. The database credentials exist only there.
+- `.env.production`: the public address of that function. `npm run dev` has none, so local play stays local.
+
+Pushing to `main` deploys the game, not the function. After a change in `neon/`:
+
+```sh
+psql "$DATABASE_URL" -f neon/schema.sql
+npx neon functions deploy save --src neon/save --project-id bold-paper-44347487 --branch main
+```
+
 ## Deploy on DigitalOcean App Platform
 
 Create a static site from this repository with:

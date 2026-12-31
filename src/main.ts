@@ -77,7 +77,9 @@ function startGame() {
       pilot.reset();
       go('menu');
     },
+    code: () => go('code'),
   });
+  hud.bindSave(save);
   go('menu');
   addEventListener('blur', () => state === 'playing' && go('paused'));
 
