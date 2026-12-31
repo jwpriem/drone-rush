@@ -97,7 +97,8 @@ export class HudController {
     this.spread = Math.max(0, this.spread - dt * 7);
     this.hit = Math.max(0, this.hit - dt);
     const r = $<SVGElement>('reticle');
-    r.style.transform = `translate(${(f.aim.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - f.aim.y * 0.5) * innerHeight}px) scale(${1 + this.spread * 0.3 - (f.locked ? 0.12 : 0)})`;
+    const { clientWidth: w, clientHeight: h } = $('stage');
+    r.style.transform = `translate(${(f.aim.x * 0.5 + 0.5) * w}px, ${(0.5 - f.aim.y * 0.5) * h}px) scale(${1 + this.spread * 0.3 - (f.locked ? 0.12 : 0)})`;
     r.classList.toggle('lock', f.locked);
     r.classList.toggle('hitting', this.hit > 0);
   }

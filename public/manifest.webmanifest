@@ -3,7 +3,7 @@
   "short_name": "Drone Rush",
   "lang": "nl",
   "start_url": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "landscape",
   "background_color": "#17102a",
   "theme_color": "#17102a",

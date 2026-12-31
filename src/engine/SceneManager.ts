@@ -145,7 +145,7 @@ export class SceneManager {
   private triedAt = 0;
   private settled = false;
 
-  constructor(parent: HTMLElement) {
+  constructor(private parent: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = NoToneMapping; // tone curves wash the neon out; FinishPass has its own shoulder
     parent.prepend(this.renderer.domElement);
@@ -156,7 +156,8 @@ export class SceneManager {
     this.composer.addPass(new UnrealBloomPass(new Vector2(256, 256), 0.17, 0.5, 0.8));
     this.composer.addPass(this.finish);
     this.resize();
-    addEventListener('resize', () => this.resize());
+    // home screen apps on iPad settle on their final size after launch, often without a resize event
+    new ResizeObserver(() => this.resize()).observe(parent);
   }
 
   /** Centres the speed blur on the point where the street vanishes. */
@@ -189,10 +190,12 @@ export class SceneManager {
 
   private resize() {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.4 : 1.75) * this.scale);
-    this.renderer.setSize(innerWidth, innerHeight);
+    const w = this.parent.clientWidth || innerWidth;
+    const h = this.parent.clientHeight || innerHeight;
+    this.renderer.setSize(w, h);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer.setSize(innerWidth, innerHeight);
-    this.camera.aspect = innerWidth / innerHeight;
+    this.composer.setSize(w, h);
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
