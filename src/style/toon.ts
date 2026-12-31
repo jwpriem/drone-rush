@@ -9,11 +9,22 @@ export const shared = {
   uSun: { value: col(PALETTE.sun) },
   uStreetHaze: { value: col(PALETTE.streetHaze) },
   uSkyHigh: { value: col(PALETTE.skyHigh) },
+  // the rest differs per level, see themes.ts
+  uSkyLow: { value: col(PALETTE.skyLow) },
+  uSkyMid: { value: col(PALETTE.skyMid) },
+  uRim: { value: new Vector3(1, 0.46, 0.22) },
+  uDisc: { value: new Vector3(1, 0.72, 0.35) },
+  uCloudLow: { value: new Vector3(0.95, 0.45, 0.42) },
+  uCloudHigh: { value: new Vector3(0.42, 0.22, 0.52) },
+  uCloud: { value: 0 },
+  uStars: { value: 0 },
+  uLamps: { value: 1 },
+  uLightning: { value: 0 }, // lightning
 };
 
 export const GLSL_COMMON = /* glsl */ `
-  uniform float uTime;
-  uniform vec3 uSunDir, uHaze, uSun, uStreetHaze, uSkyHigh;
+  uniform float uTime, uLamps, uLightning;
+  uniform vec3 uSunDir, uHaze, uSun, uStreetHaze, uSkyHigh, uRim;
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -26,6 +37,7 @@ export const GLSL_COMMON = /* glsl */ `
     vec3 h = mix(uStreetHaze, uHaze, pow(s, 14.0));
     h = mix(h, uSun, pow(s, 160.0) * 0.5);
     h = mix(h, uSkyHigh, smoothstep(0.25, 0.8, ray.y) * 0.6);
+    h += vec3(0.42, 0.5, 0.6) * uLightning;
     return mix(c, h, 1.0 - exp(-pow(dist * density, 1.45)));
   }
 `;
@@ -73,7 +85,7 @@ const toonFragment = /* glsl */ `
     vec3 lamp = mix(warm, vec3(0.16, 0.75, 0.85), step(0.8, hash(vec2(seed, floor(id.y / 5.0)))));
     c *= mix(1.0, mix(1.0, 0.55, pane), fine);
     c *= 1.0 - 0.45 * step(0.88, fract(vLocal.y / 13.0 + seed));                // service floors
-    glow += lamp * lit * mix(0.09, pane * (0.35 + 0.5 * hash(id + 2.0)), fine);
+    glow += lamp * lit * mix(0.09, pane * (0.35 + 0.5 * hash(id + 2.0)), fine) * uLamps;
     // brushed vertical wear so large walls are never flat
     c *= 0.82 + 0.36 * fbm(vec2(u * 0.35 + seed * 9.0, vLocal.y * 0.05));
   }
@@ -98,7 +110,7 @@ const toonFragment = /* glsl */ `
 
     // low sun straight ahead: a hard warm edge on everything that faces it
     float sun = smoothstep(0.18, 0.26, dot(N, uSunDir)) + smoothstep(0.55, 0.62, dot(N, uSunDir));
-    c += (base * 0.9 + 0.05) * vec3(1.0, 0.46, 0.22) * sun * 0.75;
+    c += (base * 0.9 + 0.05) * uRim * sun * 0.75;
 
     // street neon from both sides
     float left = smoothstep(0.35, 0.5, dot(N, normalize(vec3(-1.0, 0.1, 0.35))));

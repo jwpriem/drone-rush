@@ -4,9 +4,10 @@ import '@fontsource/russo-one/latin.css';
 import './style.css';
 import type { PerspectiveCamera, Vector3 } from 'three';
 import type { Mode, SaveSystem } from '../engine/SaveSystem';
+import { LEVELS } from '../game/levels';
 import { COLOURS, Item, UPGRADES, maxLevel, nextPrice } from '../game/shop';
 
-export type State = 'menu' | 'playing' | 'paused' | 'over' | 'code' | 'shop';
+export type State = 'menu' | 'playing' | 'paused' | 'over' | 'code' | 'shop' | 'levels';
 export const money = (n: number) => `$${Math.round(n).toLocaleString('nl-NL')}`;
 export const decimal = (n: number) => n.toFixed(1).replace('.', ',');
 
@@ -15,7 +16,8 @@ const SHIELD = '<svg viewBox="0 0 24 24"><path d="M12 2 21 6V12C21 17 17 20.5 12
 
 export interface HudFrame {
   cash: number;
-  best: number;
+  /** Small line under the score. */
+  note: string;
   mode: Mode;
   time: number;
   shields: number;
@@ -23,6 +25,8 @@ export interface HudFrame {
   combo: number;
   speed: number;
   boost: number;
+  /** Bar under the shields: way to the finish, or what is left of the boss. */
+  goal: { text: string; left: number; boss: boolean } | null;
   aim: { x: number; y: number };
   locked: boolean;
 }
@@ -36,6 +40,8 @@ export class HudController {
   constructor(
     private on: {
       play: (mode: Mode) => void;
+      level: (index: number) => void;
+      again: () => void;
       resume: () => void;
       mute: () => boolean;
       menu: () => void;
@@ -44,9 +50,9 @@ export class HudController {
       buy: (item: Item) => boolean;
     },
   ) {
-    const mode = () => (document.querySelector<HTMLInputElement>('[name=mode]:checked')?.value ?? 'time') as Mode;
+    const mode = () => (document.querySelector<HTMLInputElement>('[name=mode]:checked')?.value ?? 'levels') as Mode;
     $('play').addEventListener('click', () => on.play(mode()));
-    $('again').addEventListener('click', () => on.play(mode()));
+    $('again').addEventListener('click', on.again);
     $('shopPlay').addEventListener('click', () => on.play(mode()));
     $('resume').addEventListener('click', on.resume);
     document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', on.menu));
@@ -63,7 +69,7 @@ export class HudController {
 
   show(state: State) {
     document.body.dataset.state = state;
-    const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '', code: '', shop: '' }[state];
+    const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '', code: '', shop: '', levels: '' }[state];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -82,7 +88,14 @@ export class HudController {
 
   update(f: HudFrame, dt: number) {
     this.set('cash', money(f.cash));
-    this.set('best', money(Math.max(f.best, f.cash)));
+    this.set('best', f.note);
+    const goal = $('goal');
+    goal.hidden = !f.goal;
+    if (f.goal) {
+      this.set('goalText', f.goal.text);
+      goal.classList.toggle('boss', f.goal.boss);
+      $('goalBar').style.width = `${f.goal.left * 100}%`;
+    }
     const timer = $('timer');
     if (f.mode === 'time') {
       this.set('timer', decimal(Math.max(0, f.time)));
@@ -166,6 +179,28 @@ export class HudController {
     });
   }
 
+  /** One card per level: locked, open or finished. */
+  bindLevels(save: SaveSystem) {
+    const cards = LEVELS.map((l, i) => {
+      const b = document.createElement('button');
+      b.className = `level ${l.theme}`;
+      b.innerHTML = `<span>${i + 1}</span><b>${l.name}</b><small></small>`;
+      b.addEventListener('click', () => this.on.level(i));
+      $('levelCards').append(b);
+      return b;
+    });
+    const draw = () =>
+      cards.forEach((b, i) => {
+        const open = i < save.data.level;
+        const done = i + 1 < save.data.level;
+        b.disabled = !open;
+        b.classList.toggle('done', done);
+        b.querySelector('small')!.textContent = done ? 'Gehaald!' : open ? LEVELS[i].hint : `Haal eerst level ${i}`;
+      });
+    save.watch(draw);
+    draw();
+  }
+
   /** The hangar: a row per upgrade and a button per colour. A colour that is not owned yet is bought and put on in one tap. */
   bindShop(save: SaveSystem) {
     const button = (label: string, act: () => void) => {
@@ -231,10 +266,11 @@ export class HudController {
     draw();
   }
 
-  result(r: { title: string; cash: number; record: boolean; bank: number; targets: number; hoops: number; stunts: number }) {
+  result(r: { title: string; news: string; again: string; cash: number; bank: number; targets: number; hoops: number; stunts: number }) {
     $('overTitle').textContent = r.title;
+    $('again').textContent = r.again;
     $('total').textContent = money(r.cash);
-    $('record').textContent = `${r.record ? 'Nieuw record! ' : ''}Spaarpot: ${money(r.bank)}`;
+    $('record').textContent = `${r.news}Spaarpot: ${money(r.bank)}`;
     $('sTargets').textContent = String(r.targets);
     $('sHoops').textContent = String(r.hoops);
     $('sStunts').textContent = String(r.stunts);

@@ -16,8 +16,9 @@
     <div id="stage"></div>
 
     <div id="hud" aria-hidden="true">
-      <div class="panel cash"><b id="cash">$0</b><span>Record <i id="best">$0</i></span></div>
+      <div class="panel cash"><b id="cash">$0</b><span id="best"></span></div>
       <div class="timer" id="timer"></div>
+      <div class="goal" id="goal"><span id="goalText"></span><div><i id="goalBar"></i></div></div>
       <div class="combo" id="combo"><span>Stuntcombo</span><b id="mult">x1</b><div class="bar"><i id="comboBar"></i></div></div>
       <svg id="reticle" viewBox="-60 -60 120 120">
         <circle r="34" /><circle class="in" r="17" />
@@ -51,7 +52,8 @@
     <main id="menu" class="screen">
       <h1 class="logo" aria-label="Drone Rush"><span>DRONE</span><span>RUSH</span></h1>
       <div class="modes" role="radiogroup" aria-label="Spelsoort">
-        <label><input type="radio" name="mode" value="time" checked /><b>Tijdrace</b><small>Vlieg door ringen voor extra tijd</small></label>
+        <label><input type="radio" name="mode" value="levels" checked /><b>Levels</b><small>Versla de eindbaas</small></label>
+        <label><input type="radio" name="mode" value="time" /><b>Tijdrace</b><small>Vlieg door ringen voor extra tijd</small></label>
         <label><input type="radio" name="mode" value="endless" /><b>Eindeloos</b><small>Je hebt drie schilden</small></label>
       </div>
       <div class="row"><button class="go" id="play">Spelen</button><button class="go alt" data-shop>Hangar</button></div>
@@ -72,6 +74,12 @@
         <div><input id="codeInput" maxlength="9" placeholder="ABCD-2345" autocomplete="off" autocapitalize="characters" spellcheck="false" /><button class="go">Ophalen</button></div>
         <p class="note" id="codeResult" role="status"></p>
       </form>
+      <button class="plain" data-menu>Menu</button>
+    </section>
+
+    <section id="levels" class="screen">
+      <h2>Kies een level</h2>
+      <div id="levelCards"></div>
       <button class="plain" data-menu>Menu</button>
     </section>
 

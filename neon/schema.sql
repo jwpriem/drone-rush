@@ -4,7 +4,7 @@ create table if not exists players (
   cash bigint not null default 0 check (cash >= 0),
   best_time integer not null default 0,
   best_endless integer not null default 0,
-  level integer not null default 1,             -- highest unlocked level
+  level integer not null default 1,             -- highest unlocked level; one past the last when all are finished
   upgrades jsonb not null default '{}'::jsonb,  -- owned upgrades, e.g. {"fire": 2}
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -14,11 +14,14 @@ create table if not exists players (
 create table if not exists runs (
   id uuid primary key,
   code text not null references players on delete cascade,
-  mode text not null check (mode in ('time', 'endless')),
+  mode text not null check (mode in ('time', 'endless', 'levels')),
   score integer not null check (score between 0 and 10000000),
   played_at timestamptz not null default now()
 );
 create index if not exists runs_code on runs (code);
+-- for databases from before the levels
+alter table runs add column if not exists level integer;  -- the level this run finished, if any
+alter table runs drop constraint if exists runs_mode_check, add constraint runs_mode_check check (mode in ('time', 'endless', 'levels'));
 
 -- Creates the player when p_start is given, books new runs, then purchases, and returns the progress.
 -- Returns null when the code does not exist. A purchase is {"item", "level", "price"}; it only counts when it is
@@ -32,8 +35,8 @@ declare
   buy record;
 begin
   if p_start is not null then
-    insert into players (code, cash, best_time, best_endless, upgrades)
-    values (p_code, (p_start->>'cash')::bigint, (p_start->>'time')::integer, (p_start->>'endless')::integer, coalesce(p_start->'upgrades', '{}'))
+    insert into players (code, cash, best_time, best_endless, level, upgrades)
+    values (p_code, (p_start->>'cash')::bigint, (p_start->>'time')::integer, (p_start->>'endless')::integer, coalesce((p_start->>'level')::integer, 1), coalesce(p_start->'upgrades', '{}'))
     on conflict do nothing;
   end if;
   if not exists (select from players where code = p_code) then
@@ -41,17 +44,18 @@ begin
   end if;
 
   with booked as (
-    insert into runs (id, code, mode, score)
-    select r.id, p_code, r.mode, r.score from jsonb_to_recordset(p_runs) as r(id uuid, mode text, score integer)
+    insert into runs (id, code, mode, score, level)
+    select r.id, p_code, r.mode, r.score, r.level from jsonb_to_recordset(p_runs) as r(id uuid, mode text, score integer, level integer)
     on conflict do nothing
-    returning mode, score
+    returning mode, score, runs.level
   ), total as (
-    select sum(score) as cash, max(score) filter (where mode = 'time') as time, max(score) filter (where mode = 'endless') as endless
+    select sum(score) as cash, max(score) filter (where mode = 'time') as time, max(score) filter (where mode = 'endless') as endless,
+           max(booked.level) filter (where mode = 'levels') + 1 as level
     from booked
   )
   update players p
   set cash = p.cash + total.cash, best_time = greatest(p.best_time, total.time),
-      best_endless = greatest(p.best_endless, total.endless), updated_at = now()
+      best_endless = greatest(p.best_endless, total.endless), level = greatest(p.level, total.level), updated_at = now()
   from total
   where p.code = p_code and total.cash is not null;
 

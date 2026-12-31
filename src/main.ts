@@ -1,6 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
+import { Boss } from './engine/Boss';
 import { DroneController } from './engine/DroneController';
-import { SpeedStreaks } from './engine/Effects';
+import { Rain, SpeedStreaks } from './engine/Effects';
 import { Mode, SaveSystem } from './engine/SaveSystem';
 import { SceneManager } from './engine/SceneManager';
 import { SoundManager } from './engine/SoundManager';
@@ -8,13 +9,14 @@ import { TargetField, VALUE } from './engine/TargetField';
 import { WeaponSystem } from './engine/WeaponSystem';
 import { WorldGenerator } from './engine/WorldGenerator';
 import { Input } from './game/Input';
+import { FREE, LEVELS, Level } from './game/levels';
 import { gear } from './game/shop';
 import { renderStyleShot } from './styleShot';
 import { PALETTE } from './style/palette';
+import { setTheme } from './style/themes';
 import { shared } from './style/toon';
 import { HudController, State, decimal, money } from './ui/HudController';
 
-const CRUISE = 46; // metres per second
 const SURGE = 18;
 const RUN_TIME = 60;
 /** Hoops buy less and less time, so even a perfect run ends. */
@@ -26,7 +28,8 @@ const stage = document.getElementById('stage')!;
 const sm = new SceneManager(stage);
 const world = new WorldGenerator();
 const streaks = new SpeedStreaks();
-sm.scene.add(world.group, streaks.mesh);
+const rain = new Rain();
+sm.scene.add(world.group, streaks.mesh, rain.mesh);
 
 const shot = new URLSearchParams(location.search).get('shot');
 if (shot === 'a' || shot === 'chase') {
@@ -39,23 +42,48 @@ if (shot === 'a' || shot === 'chase') {
 
 function startGame() {
   const field = new TargetField();
+  const boss = new Boss(field);
   const weapons = new WeaponSystem(field);
   const pilot = new DroneController();
   const input = new Input(stage);
   const save = new SaveSystem();
   const sound = new SoundManager();
-  sm.scene.add(field.group, weapons.group, pilot.drone.group);
+  sm.scene.add(field.group, boss.group, weapons.group, pilot.drone.group);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let state: State = 'menu';
   let clock = 0;
   let thrust = 0;
   let surge = 0;
-  const newRun = (mode: Mode) => ({
-    mode, cash: 0, time: RUN_TIME, elapsed: 0, shields: 3, level: 0, combo: 0, sinceHoop: 99, sinceCrash: 99,
+  let lightning = 8;
+  const newRun = (mode: Mode, stage = 0) => ({
+    mode, stage, metres: 0, finish: false, outro: 0, cash: 0, time: RUN_TIME, elapsed: 0, shields: 3, level: 0, combo: 0, sinceHoop: 99, sinceCrash: 99,
     boost: 1, boostLocked: false, targets: 0, hoops: 0, stunts: 0,
   });
   let run = newRun('time');
+  /** The level being played, or null in the other modes. */
+  const level = (): Level | null => (run.mode === 'levels' ? LEVELS[run.stage] : null);
+
+  const dress = (l: Level | null) => {
+    setTheme(l?.theme ?? 'dusk');
+    rain.mesh.visible = l?.theme === 'storm';
+  };
+  const clear = () => {
+    field.clear();
+    weapons.clear();
+    boss.clear();
+    pilot.reset();
+  };
+  const start = (mode: Mode, stage = 0) => {
+    sound.unlock();
+    run = newRun(mode, stage);
+    weapons.gear = gear(save.data.upgrades);
+    field.course = level() ?? FREE;
+    clear();
+    dress(level());
+    surge = 0;
+    go('playing');
+  };
 
   const go = (next: State) => {
     state = next;
@@ -65,15 +93,12 @@ function startGame() {
     if (next !== 'playing') sound.hum(null);
   };
   const hud = new HudController({
-    play: (mode) => {
-      sound.unlock();
-      run = newRun(mode);
-      weapons.gear = gear(save.data.upgrades);
-      field.clear();
-      weapons.clear();
-      pilot.reset();
-      surge = 0;
-      go('playing');
+    play: (mode) => (mode === 'levels' ? go('levels') : start(mode)),
+    level: (index) => start('levels', index),
+    again: () => {
+      if (run.mode !== 'levels' || !run.outro) start(run.mode, run.stage);
+      else if (run.stage + 1 < LEVELS.length) start('levels', run.stage + 1);
+      else go('levels');
     },
     resume: () => {
       sound.unlock();
@@ -81,9 +106,8 @@ function startGame() {
     },
     mute: () => sound.toggle(),
     menu: () => {
-      field.clear();
-      weapons.clear();
-      pilot.reset();
+      clear();
+      dress(null);
       go('menu');
     },
     code: () => go('code'),
@@ -97,6 +121,7 @@ function startGame() {
   });
   hud.bindSave(save);
   hud.bindShop(save);
+  hud.bindLevels(save);
   save.watch(() => pilot.wear(save.skin));
   pilot.wear(save.skin);
   hud.showMuted(sound.muted);
@@ -104,9 +129,14 @@ function startGame() {
   addEventListener('blur', () => state === 'playing' && go('paused'));
 
   const endRun = (title: string) => {
-    const record = save.bank(run.mode, run.cash);
-    sound.finish(record);
-    hud.result({ title, cash: run.cash, record, bank: save.data.cash, targets: run.targets, hoops: run.hoops, stunts: run.stunts });
+    const won = run.outro > 0;
+    const l = level();
+    if (won && l) run.cash += l.bonus;
+    const record = save.bank(run.mode, run.cash, won ? run.stage + 1 : 0);
+    sound.finish(record || won);
+    const next = won && run.stage + 1 < LEVELS.length;
+    const news = !won ? (record ? 'Nieuw record! ' : '') : `Bonus ${money(l!.bonus)}. ${record && next ? `Level ${run.stage + 2} is open! ` : ''}`;
+    hud.result({ title, news, again: next ? 'Volgend level' : won ? 'Kies een level' : 'Nog een keer', cash: run.cash, bank: save.data.cash, targets: run.targets, hoops: run.hoops, stunts: run.stunts });
     go('over');
   };
 
@@ -116,6 +146,63 @@ function startGame() {
   };
 
   const at = new Vector3();
+  const above = () => at.copy(pilot.position).setY(pilot.position.y + 2.6);
+
+  /** Takes a shield and the combo. A short pause follows in which nothing can hit the drone. */
+  const hurt = () => {
+    pilot.hit();
+    sound.crash();
+    run.sinceCrash = 0;
+    run.level = run.combo = 0;
+    surge = 0;
+    const shielded = run.mode !== 'time';
+    if (shielded) run.shields--;
+    hud.popup(shielded ? 'Schild kwijt' : 'Combo kwijt', PALETTE.orange, above(), sm.camera);
+  };
+
+  const win = () => {
+    run.outro = 0.01;
+    hud.popup('Level gehaald!', '#ffb52e', above(), sm.camera);
+  };
+
+  /** Distance, finish, boss and weather of a level. */
+  function follow(l: Level, dt: number, metres: number) {
+    run.metres += metres;
+    if (l.boss) {
+      if (!run.finish && run.metres > l.length) {
+        run.finish = true;
+        run.shields = 3;
+        const g = weapons.gear;
+        boss.start((0.13 / g.cooldown) * (g.twin ? 2 : 1));
+        sound.alarm();
+        hud.popup('Eindbaas!', PALETTE.magenta, at.set(0, 5, -30), sm.camera);
+      }
+      const e = boss.update(dt, clock, pilot.position, pilot.sinceStunt === 0 || run.sinceCrash < 1.2 || run.outro > 0);
+      if (e.threw) sound.ball();
+      if (e.hit) hurt();
+      if (e.fell) win();
+      if (boss.dead && Math.random() < dt * 9) {
+        weapons.explode(at.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 6, 3).add(boss.position), 5 + Math.random() * 5);
+        sound.explosion();
+        pilot.kick(0.3);
+      }
+    } else {
+      const left = l.length - run.metres;
+      if (!run.finish && left < 270) {
+        run.finish = true;
+        field.putFinish(-left);
+      }
+      if (left <= 0 && !run.outro) win();
+    }
+    if (l.theme !== 'storm') return;
+    // soft and rare, so it stays comfortable to look at
+    shared.uLightning.value = Math.max(0, shared.uLightning.value - dt * 0.9);
+    lightning -= dt;
+    if (lightning > 0) return;
+    lightning = 7 + Math.random() * 6;
+    if (!calm) shared.uLightning.value = 0.45;
+    sound.thunder();
+  }
 
   /** Drains a meter while used; once empty it has to recover a little before it works again. */
   const meter = (value: number, wanted: boolean, locked: boolean, drain: number, refill: number, dt: number): [number, boolean, boolean] => {
@@ -138,12 +225,14 @@ function startGame() {
     run.sinceCrash += dt;
     thrust = MathUtils.damp(thrust, Math.min(1.25, (boosting ? 1 : 0) + surge * 0.6), 5, dt);
     const stumble = run.sinceCrash < 0.9 ? 0.55 : 1;
-    const speed = (CRUISE + thrust * weapons.gear.boostSpeed + surge * SURGE * 0.4) * stumble;
+    const l = level();
+    const speed = ((l ?? FREE).cruise + thrust * weapons.gear.boostSpeed + surge * SURGE * 0.4) * stumble;
     const metres = speed * dt;
 
     pilot.update(dt, steer, thrust, clock);
     sound.hum(thrust, steer.x);
-    const events = field.update(dt, metres, clock, pilot.position, run.mode === 'endless' || run.time > 2);
+    const events = field.update(dt, metres, clock, pilot.position, l ? !run.finish && l.length - run.metres > (l.boss ? 200 : 330) : run.mode === 'endless' || run.time > 2);
+    if (l) follow(l, dt, metres);
 
     run.sinceHoop += dt;
     if (events.hoops) {
@@ -156,18 +245,12 @@ function startGame() {
       sound.hoop(run.level);
       const bonus = hoopTime(run.elapsed);
       if (run.mode === 'time') run.time += bonus;
-      hud.popup(run.mode === 'time' ? `Ring! +${decimal(bonus)} s` : 'Ring!', PALETTE.cyan, at.copy(pilot.position).setY(pilot.position.y + 2.6), sm.camera);
+      hud.popup(run.mode === 'time' ? `Ring! +${decimal(bonus)} s` : 'Ring!', PALETTE.cyan, above(), sm.camera);
       pilot.kick(0.15);
     }
-    if (events.crash && run.sinceCrash > 1.2) {
+    if (events.crash && run.sinceCrash > 1.2 && !run.outro) {
       weapons.destroy(events.crash);
-      pilot.hit();
-      sound.crash();
-      run.sinceCrash = 0;
-      run.level = run.combo = 0;
-      surge = 0;
-      if (run.mode === 'endless') run.shields--;
-      hud.popup(run.mode === 'endless' ? 'Schild kwijt' : 'Combo kwijt', PALETTE.orange, at.copy(pilot.position).setY(pilot.position.y + 2.6), sm.camera);
+      hurt();
     }
 
     sm.camera.updateMatrixWorld();
@@ -191,6 +274,11 @@ function startGame() {
       hud.popup(label, stunt ? PALETTE.magenta : target.kind === 'gold' ? '#ffb52e' : PALETTE.cyan, target.group.position, sm.camera);
       pilot.kick(target.kind === 'barrel' ? 0.75 : 0.16);
     }
+    if (weapons.dents) {
+      boss.struck();
+      hud.hitmark();
+      sound.dent();
+    }
     if (run.combo > 0) {
       run.combo -= dt / COMBO_TIME;
       if (run.combo <= 0) run.combo = run.level = 0;
@@ -206,18 +294,25 @@ function startGame() {
     move(metres, 0.75 + thrust * 0.5, calm ? 0 : 0.07 + thrust * 0.07);
     hud.update(
       {
-        cash: run.cash, best: save.data.best[run.mode], mode: run.mode, time: run.time, shields: run.shields, mult: MULTS[run.level],
+        cash: run.cash, mode: run.mode,
+        note: run.mode === 'levels' ? `Level ${run.stage + 1}` : `Record ${money(Math.max(save.data.best[run.mode], run.cash))}`,
+        goal: !l ? null : boss.active ? { text: boss.dead ? 'Verslagen!' : boss.exposed ? 'Raak het rode hart!' : 'Raak de blauwe bollen!', left: boss.left, boss: true } : { text: l.boss ? 'Eindbaas' : 'Finish', left: Math.min(1, run.metres / l.length), boss: false },
+        time: run.time, shields: run.shields, mult: MULTS[run.level],
         combo: Math.max(0, run.combo), speed: speed * 3.6, boost: run.boost, aim: at.copy(pilot.position).setZ(-45).project(sm.camera), locked: !!weapons.locked,
       },
       dt,
     );
-    if (run.mode === 'time' ? run.time <= 0 : run.shields <= 0) endRun(run.mode === 'time' ? 'Tijd is op' : 'Drone kapot');
+    if (run.outro) {
+      run.outro += dt;
+      if (run.outro > (l?.boss ? 3.2 : 1.6)) endRun(l?.boss ? 'Eindbaas verslagen!' : 'Level gehaald!');
+    } else if (run.mode === 'time' ? run.time <= 0 : run.shields <= 0) endRun(run.mode === 'time' ? 'Tijd is op' : 'Drone kapot');
   }
 
   function move(metres: number, streakPower: number, blur: number) {
     shared.uTime.value = clock;
     world.advance(metres);
     streaks.update(metres, streakPower);
+    rain.update(metres);
     sm.focusBlur(blur);
   }
 
@@ -251,7 +346,7 @@ function startGame() {
   if (import.meta.env.DEV) {
     // lets tests fast-forward without rendering
     Object.assign(window, {
-      __game: { step, field, weapons, pilot, input, save, sound, camera: sm.camera, get run() { return run; }, get state() { return state; }, stop: () => sm.renderer.setAnimationLoop(null), render: () => sm.render(), go },
+      __game: { step, field, weapons, pilot, input, save, sound, boss, camera: sm.camera, get run() { return run; }, get state() { return state; }, stop: () => sm.renderer.setAnimationLoop(null), render: () => sm.render(), go },
     });
   }
 }
