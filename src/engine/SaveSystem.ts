@@ -1,7 +1,7 @@
 import { Item, Skin, isItem, maxLevel, nextPrice, priceOf } from '../game/shop';
 
-export type Mode = 'time' | 'endless' | 'levels';
-type Ranked = Exclude<Mode, 'levels'>;
+export type Mode = 'time' | 'endless' | 'levels' | 'race';
+type Ranked = Exclude<Mode, 'levels' | 'race'>;
 
 export interface SaveData {
   cash: number;
@@ -13,7 +13,7 @@ export interface SaveData {
 }
 interface Run {
   id: string;
-  mode: Mode;
+  mode: Exclude<Mode, 'race'>;
   score: number;
   /** The level this run finished. */
   level?: number;
@@ -47,6 +47,8 @@ export class SaveSystem {
   private pending: Run[] = [];
   private buys: Buy[] = [];
   private chosen: Skin = 'start'; // stays on this device
+  /** Best place per race track; stays on this device. */
+  readonly places: Record<string, number> = {};
   private known = false; // does the server have this code
   private job: Promise<void> | null = null;
 
@@ -59,6 +61,7 @@ export class SaveSystem {
       if (Array.isArray(raw?.buys)) this.buys = raw.buys;
       if (typeof raw?.skin === 'string') this.chosen = raw.skin;
       this.known = raw?.known === true;
+      for (const [track, place] of Object.entries(raw?.places ?? {})) if (num(place)) this.places[track] = num(place);
     } catch {
       /* keep defaults */
     }
@@ -108,7 +111,7 @@ export class SaveSystem {
   }
 
   /** Banks a run and reports whether it set a record, or finished a level for the first time. */
-  bank(mode: Mode, score: number, finished = 0) {
+  bank(mode: Run['mode'], score: number, finished = 0) {
     const record = mode === 'levels' ? finished >= this.data.level : score > this.data.best[mode];
     if (score > 0) {
       if (SERVER) this.pending.push({ id: random(16).map((b) => b.toString(16).padStart(2, '0')).join(''), mode, score: Math.round(score), level: finished || undefined });
@@ -117,6 +120,14 @@ export class SaveSystem {
       this.changed();
       void this.sync();
     }
+    return record;
+  }
+
+  /** Banks the prize of a race and reports whether the place is a new best. The server knows it as a level that was not finished: that only adds money. */
+  bankRace(track: string, place: number, prize: number) {
+    const record = place < (this.places[track] ?? 99);
+    if (record) this.places[track] = place;
+    this.bank('levels', prize);
     return record;
   }
 
@@ -215,7 +226,7 @@ export class SaveSystem {
 
   private store() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ ...this.data, code: this.code, known: this.known, pending: this.pending, buys: this.buys, skin: this.chosen }));
+      localStorage.setItem(KEY, JSON.stringify({ ...this.data, code: this.code, known: this.known, pending: this.pending, buys: this.buys, skin: this.chosen, places: this.places }));
     } catch {
       /* private mode */
     }

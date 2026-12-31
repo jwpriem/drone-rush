@@ -2,14 +2,14 @@
 
 High-speed 3D arcade game in the browser, built with Vite, TypeScript and Three.js. All models, textures and effects are generated in code.
 
-**Status:** playable, with six levels in two worlds, two bosses, Time Attack and Endless Run. All sound is synthesised with the Web Audio API.
+**Status:** playable, with six levels in two worlds, two bosses, races against other drones, Time Attack and Endless Run. All sound is synthesised with the Web Audio API.
 
 ## Controls
 
 | Keyboard | iPad | Action |
 | --- | --- | --- |
 | Arrows / WASD | Slide a finger | Fly |
-| Space | Schiet button | Shoot straight ahead |
+| Space | Schiet button | Shoot straight ahead; in a race: use the item |
 | Shift | Boost button | Boost: one tap uses up the whole meter |
 | F | Stunt button | Roll the way you steer, or flip |
 | Esc / P | Pauze button | Pause |
@@ -22,6 +22,10 @@ Hits during a stunt, or right after a hoop, raise the combo to x2, x4 and x8.
 Zonsondergang, Neonnacht and Onweer each have their own light, speed and mix of targets (`src/game/levels.ts`, colours in `src/style/themes.ts`). The first two end at a finish hoop, the third with the boss (`src/engine/Boss.ts`): break both blue generators, then the red core. A stunt dodges its plasma balls. Finishing a level opens the next one.
 
 Rotskloof, Kristalkloof and Vulkaan play in a canyon (`src/engine/canyon.ts`) instead of the city. Vulkaan ends with a harder boss: it also fires a laser, after a red line has shown where, and sends out mini drones. Shooting down all of them gives a shield back. Halfway its core it hides once more until the last mini drones are gone.
+
+## Race
+
+Three laps against five other drones on one of three tracks (`src/game/tracks.ts`, rules in `src/engine/Race.ts`). Boxes hold a turbo, rocket, shield or lightning, which the big button uses. Hoops give speed, a stunt dodges a rocket. The others speed up when they fall behind and ease off when they lead. The prize goes into the piggy bank; the best place per track stays on the device.
 
 ## Hangar
 

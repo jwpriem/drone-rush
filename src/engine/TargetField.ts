@@ -125,7 +125,7 @@ export class TargetField {
     this.putHoop(0, 2.7, z, 2.3);
   }
 
-  private put(kind: Spawned, x: number, y: number, z: number, sway = 0) {
+  put(kind: Spawned, x: number, y: number, z: number, sway = 0) {
     const t = this.targets.find((q) => q.kind === kind && !q.alive);
     if (!t) return;
     t.alive = t.group.visible = true;
@@ -139,7 +139,7 @@ export class TargetField {
     t.group.rotation.set(0, 0, 0);
   }
 
-  private putHoop(x: number, y: number, z: number, scale = 1) {
+  putHoop(x: number, y: number, z: number, scale = 1) {
     const h = this.hoops.find((q) => !q.active);
     if (!h) return;
     h.active = h.hoop.group.visible = true;

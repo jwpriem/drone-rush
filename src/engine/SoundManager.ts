@@ -200,6 +200,18 @@ export class SoundManager {
   ball() {
     this.tone({ type: 'sawtooth', from: 520, to: 130, time: 0.45, gain: 0.09 });
   }
+  pickup() {
+    [0, 3, 1, 5].forEach((s, i) => this.tone({ type: 'square', from: note(s, 659.25), time: 0.1, gain: 0.05, delay: i * 0.06 }));
+  }
+  rocket() {
+    this.burst('bandpass', 400, 2600, 0.6, 0.3);
+    this.tone({ type: 'sawtooth', from: 160, to: 620, time: 0.5, gain: 0.08 });
+  }
+  /** Start signal: three low beeps and a high one. */
+  beep(go: boolean) {
+    this.tone({ type: 'square', from: go ? 880 : 440, time: go ? 0.6 : 0.2, gain: 0.09 });
+  }
+
   /** Rising whine that warns of the boss's laser. */
   charge() {
     this.tone({ type: 'sawtooth', from: 220, to: 940, time: 0.75, gain: 0.07 });
