@@ -3,9 +3,9 @@ import '@fontsource/rajdhani/latin-700.css';
 import '@fontsource/russo-one/latin.css';
 import './style.css';
 import type { PerspectiveCamera, Vector3 } from 'three';
-import type { Mode } from '../engine/SaveSystem';
+import type { Mode, SaveSystem } from '../engine/SaveSystem';
 
-export type State = 'menu' | 'playing' | 'paused' | 'over';
+export type State = 'menu' | 'playing' | 'paused' | 'over' | 'code';
 export const money = (n: number) => `$${Math.round(n).toLocaleString('nl-NL')}`;
 export const decimal = (n: number) => n.toFixed(1).replace('.', ',');
 
@@ -32,24 +32,25 @@ export class HudController {
   private spread = 0;
   private hit = 0;
 
-  constructor(on: { play: (mode: Mode) => void; resume: () => void; mute: () => boolean; menu: () => void }) {
+  constructor(on: { play: (mode: Mode) => void; resume: () => void; mute: () => boolean; menu: () => void; code: () => void }) {
     const mode = () => (document.querySelector<HTMLInputElement>('[name=mode]:checked')?.value ?? 'time') as Mode;
     $('play').addEventListener('click', () => on.play(mode()));
     $('again').addEventListener('click', () => on.play(mode()));
     $('resume').addEventListener('click', on.resume);
     document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', on.menu));
+    $('openCode').addEventListener('click', on.code);
     const mute = $('mute');
     mute.addEventListener('click', () => {
       this.showMuted(on.mute());
       mute.blur();
     });
-    addEventListener('keydown', (e) => e.code === 'KeyM' && !e.repeat && this.showMuted(on.mute()));
+    addEventListener('keydown', (e) => e.code === 'KeyM' && !e.repeat && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && this.showMuted(on.mute()));
     $('ticks').innerHTML = Array.from({ length: 10 }, (_, i) => `<line y1="-40" y2="-36" transform="rotate(${-135 + i * 30})"/>`).join('');
   }
 
   show(state: State) {
     document.body.dataset.state = state;
-    const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '' }[state];
+    const focus = { menu: 'play', paused: 'resume', over: 'again', playing: '', code: '' }[state];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -121,6 +122,35 @@ export class HudController {
     const box = $('popups');
     if (box.childElementCount > 10) box.firstElementChild?.remove();
     box.append(b);
+  }
+
+  /** The screen where a child copies the code or fills in one from another device. */
+  bindSave(save: SaveSystem) {
+    const input = $<HTMLInputElement>('codeInput');
+    const draw = () => {
+      $('openCode').hidden = !save.online;
+      $('myCode').textContent = save.code.replace(/^(.{4})/, '$1-');
+      $('codeNote').textContent = !save.code
+        ? 'Speel eerst een rondje. Daarna krijg je hier een code.'
+        : save.saved
+          ? 'Je punten zijn opgeslagen. Schrijf de code op, dan kun je op een andere iPad verder spelen.'
+          : 'Je punten staan nog alleen op dit apparaat. Ze worden opgeslagen zodra er internet is.';
+    };
+    save.onChange = draw;
+    draw();
+    $('codeForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = $('codeResult');
+      const old = save.code;
+      out.textContent = 'Even zoeken...';
+      const result = await save.load(input.value);
+      out.textContent = {
+        ok: `Gelukt! Je spaarpot is ${money(save.data.cash)}.${old && old !== save.code ? ` Je oude code was ${old.slice(0, 4)}-${old.slice(4)}.` : ''}`,
+        unknown: 'Deze code bestaat niet. Kijk de letters nog eens na.',
+        offline: 'Dat lukt nu niet. Is er internet? Probeer het zo nog eens.',
+      }[result];
+      if (result === 'ok') input.value = '';
+    });
   }
 
   result(r: { title: string; cash: number; record: boolean; bank: number; targets: number; hoops: number; stunts: number }) {
