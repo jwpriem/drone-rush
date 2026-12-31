@@ -10,7 +10,7 @@ High-speed 3D arcade game in the browser, built with Vite, TypeScript and Three.
 | --- | --- | --- |
 | Arrows / WASD | Slide a finger | Fly |
 | Space | Schiet button | Shoot straight ahead |
-| Shift | Boost button | Boost |
+| Shift | Boost button | Boost: one tap uses up the whole meter |
 | F | Stunt button | Roll the way you steer, or flip |
 | Esc / P | Pauze button | Pause |
 | M | Speaker button | Sound on or off |

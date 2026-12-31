@@ -1,6 +1,6 @@
-export type Action = 'stunt' | 'pause';
+export type Action = 'stunt' | 'pause' | 'boost';
 
-const ACTIONS: Record<string, Action> = { KeyF: 'stunt', KeyQ: 'stunt', KeyE: 'stunt', Escape: 'pause', KeyP: 'pause' };
+const ACTIONS: Record<string, Action> = { KeyF: 'stunt', KeyQ: 'stunt', KeyE: 'stunt', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'boost', ShiftRight: 'boost' };
 const GAME_KEYS = /^(Arrow|Space|Key[WASDQEFP]$)/;
 
 /** Keyboard or touch. A finger anywhere on the screen drags the drone along; the big buttons do the rest. */
@@ -49,7 +49,7 @@ export class Input {
         e.preventDefault();
         if (!this.active) return;
         const name = b.dataset.press!;
-        if (name === 'stunt' || name === 'pause') this.queue.push(name);
+        if (name === 'stunt' || name === 'pause' || name === 'boost') this.queue.push(name);
         else this.held.set(e.pointerId, name);
       });
     });
@@ -73,9 +73,6 @@ export class Input {
   }
   get fire() {
     return this.any('Space') || this.pressing('fire');
-  }
-  get boost() {
-    return this.any('ShiftLeft', 'ShiftRight') || this.pressing('boost');
   }
   takeDrag() {
     const d = this.drag;

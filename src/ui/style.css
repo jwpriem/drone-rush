@@ -39,6 +39,7 @@ body[data-state='playing'] #hud, body[data-state='paused'] #hud { opacity: 1; }
 #pad .fire { --c: var(--magenta); width: 136px; height: 136px; right: calc(28px + env(safe-area-inset-right)); bottom: calc(30px + env(safe-area-inset-bottom)); font-size: 25px; }
 #pad .stunt { --c: var(--cyan); width: 98px; height: 98px; right: calc(178px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); }
 #pad .boost { --c: #ff8a2a; width: 98px; height: 98px; right: calc(38px + env(safe-area-inset-right)); bottom: calc(180px + env(safe-area-inset-bottom)); }
+#pad .boost[data-boost='on'] { background: var(--c); } #pad .boost[data-boost='on'] svg { fill: #fff; } #pad .boost[data-boost='empty'] { opacity: 0.45; }
 #pad .pause { --c: var(--cyan); width: 56px; height: 56px; left: 24px; top: 104px; }
 .for-touch { display: none; margin: 0; font-size: 21px; }
 @media (any-pointer: coarse) { body[data-state='playing'] #pad { display: block; } .for-keys { display: none !important; } .for-touch { display: block !important; } }
