@@ -25,6 +25,7 @@ export interface HudFrame {
   combo: number;
   speed: number;
   boost: number;
+  boostState: '' | 'on' | 'empty';
   /** Bar under the shields: way to the finish, or what is left of the boss. */
   goal: { text: string; left: number; boss: boolean } | null;
   aim: { x: number; y: number };
@@ -116,6 +117,7 @@ export class HudController {
     $('comboBar').style.width = `${f.combo * 100}%`;
     $('boostBar').style.width = `${f.boost * 100}%`;
 
+    $('boostButton').dataset.boost = f.boostState;
     this.set('kmh', String(Math.round(f.speed)));
     const k = Math.min(f.speed / 400, 1);
     $('needle').setAttribute('transform', `rotate(${-135 + k * 270})`);

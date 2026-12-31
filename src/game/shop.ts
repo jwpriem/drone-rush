@@ -18,7 +18,7 @@ export const UPGRADES: { item: Item; name: string; icon: string; next: string[] 
   },
   {
     item: 'turbo', name: 'Turbo', icon: 'M3 4l9 8-9 8zM12 4l9 8-9 8z',
-    next: ['Snellere boost die langer duurt', 'Nog meer boost', 'Supersnelle boost'],
+    next: ['Snellere boost van 4 seconden', 'Nog sneller, 5 seconden lang', 'Supersnel, 6 seconden lang'],
   },
   {
     item: 'aim', name: 'Richthulp', icon: 'M10.5 1h3v6h-3zM10.5 17h3v6h-3zM1 10.5h6v3H1zM17 10.5h6v3h-6zM9 9h6v6H9z',
@@ -40,7 +40,7 @@ export function gear(owned: Owned) {
     cooldown: [0.13, 0.1, 0.075, 0.075][level('laser')],
     twin: level('laser') >= 3,
     boostSpeed: [32, 38, 44, 52][level('turbo')],
-    boostDrain: [0.3, 0.25, 0.2, 0.16][level('turbo')],
+    boostSeconds: [3, 4, 5, 6][level('turbo')],
     aimAssist: [1.6, 2.3, 3, 3.8][level('aim')],
   };
 }

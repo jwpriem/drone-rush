@@ -18,6 +18,8 @@ import { shared } from './style/toon';
 import { HudController, State, decimal, money } from './ui/HudController';
 
 const SURGE = 18;
+const BOOST_REFILL = 0.16; // per second
+const BOOST_READY = 0.3; // how full the meter must be for a new boost
 const RUN_TIME = 60;
 /** Hoops buy less and less time, so even a perfect run ends. */
 const hoopTime = (elapsed: number) => Math.max(0.5, 2.5 - elapsed / 45);
@@ -58,7 +60,7 @@ function startGame() {
   let lightning = 8;
   const newRun = (mode: Mode, stage = 0) => ({
     mode, stage, metres: 0, finish: false, outro: 0, cash: 0, time: RUN_TIME, elapsed: 0, shields: 3, level: 0, combo: 0, sinceHoop: 99, sinceCrash: 99,
-    boost: 1, boostLocked: false, targets: 0, hoops: 0, stunts: 0,
+    boost: 1, boosting: false, targets: 0, hoops: 0, stunts: 0,
   });
   let run = newRun('time');
   /** The level being played, or null in the other modes. */
@@ -204,26 +206,22 @@ function startGame() {
     sound.thunder();
   }
 
-  /** Drains a meter while used; once empty it has to recover a little before it works again. */
-  const meter = (value: number, wanted: boolean, locked: boolean, drain: number, refill: number, dt: number): [number, boolean, boolean] => {
-    const on = wanted && !locked && value > 0;
-    const next = MathUtils.clamp(value + (on ? -drain : refill) * dt, 0, 1);
-    return [next, on, next <= 0 || (locked && next < 0.25)];
-  };
-
   function play(dt: number) {
     const steer = pilot.steer(input, input.takeDrag());
     for (const a of input.take()) {
       if (a === 'pause') return go('paused');
-      if (pilot.stuntNow(steer.x)) sound.stunt();
+      if (a === 'boost') {
+        if (run.boost >= BOOST_READY) run.boosting = true;
+      } else if (pilot.stuntNow(steer.x)) sound.stunt();
     }
-    let boosting: boolean;
-    [run.boost, boosting, run.boostLocked] = meter(run.boost, input.boost, run.boostLocked, weapons.gear.boostDrain, 0.16, dt);
+    // one tap uses up the whole meter, then it fills again
+    run.boost = MathUtils.clamp(run.boost + (run.boosting ? -1 / weapons.gear.boostSeconds : BOOST_REFILL) * dt, 0, 1);
+    if (run.boost === 0) run.boosting = false;
     clock += dt;
 
     surge = Math.max(0, surge - dt * 0.55);
     run.sinceCrash += dt;
-    thrust = MathUtils.damp(thrust, Math.min(1.25, (boosting ? 1 : 0) + surge * 0.6), 5, dt);
+    thrust = MathUtils.damp(thrust, Math.min(1.25, (run.boosting ? 1 : 0) + surge * 0.6), 5, dt);
     const stumble = run.sinceCrash < 0.9 ? 0.55 : 1;
     const l = level();
     const speed = ((l ?? FREE).cruise + thrust * weapons.gear.boostSpeed + surge * SURGE * 0.4) * stumble;
@@ -298,7 +296,7 @@ function startGame() {
         note: run.mode === 'levels' ? `Level ${run.stage + 1}` : `Record ${money(Math.max(save.data.best[run.mode], run.cash))}`,
         goal: !l ? null : boss.active ? { text: boss.dead ? 'Verslagen!' : boss.exposed ? 'Raak het rode hart!' : 'Raak de blauwe bollen!', left: boss.left, boss: true } : { text: l.boss ? 'Eindbaas' : 'Finish', left: Math.min(1, run.metres / l.length), boss: false },
         time: run.time, shields: run.shields, mult: MULTS[run.level],
-        combo: Math.max(0, run.combo), speed: speed * 3.6, boost: run.boost, aim: at.copy(pilot.position).setZ(-45).project(sm.camera), locked: !!weapons.locked,
+        combo: Math.max(0, run.combo), speed: speed * 3.6, boost: run.boost, boostState: run.boosting ? 'on' : run.boost < BOOST_READY ? 'empty' : '', aim: at.copy(pilot.position).setZ(-45).project(sm.camera), locked: !!weapons.locked,
       },
       dt,
     );
