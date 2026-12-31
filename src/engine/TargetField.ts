@@ -7,9 +7,9 @@ import { FREE } from '../game/levels';
 import { GLSL_COMMON, additive, inkHullMaterial, shared, toonMaterial } from '../style/toon';
 
 type Spawned = 'drone' | 'disc' | 'gold' | 'barrel';
-/** A `part` is a weak spot of the boss, which moves it itself. */
-export type Kind = Spawned | 'part';
-export const VALUE: Record<Kind, number> = { drone: 100, disc: 200, gold: 500, barrel: 150, part: 1000 };
+/** A `part` is a weak spot of the boss and a `mini` one of its small drones; the boss moves both itself. */
+export type Kind = Spawned | 'part' | 'mini';
+export const VALUE: Record<Kind, number> = { drone: 100, disc: 200, gold: 500, barrel: 150, part: 1000, mini: 300 };
 const RADIUS: Record<Spawned, number> = { drone: 2.6, disc: 2.8, gold: 2.2, barrel: 2.2 };
 const POOL: Record<Spawned, number> = { drone: 12, disc: 6, gold: 3, barrel: 6 };
 const SPAWN_Z = -270;
@@ -185,7 +185,7 @@ export class TargetField {
     }
     const events = { hoops: 0, crash: null as Target | null };
     for (const t of this.targets) {
-      if (!t.alive || t.kind === 'part') continue;
+      if (!t.alive || t.kind === 'part' || t.kind === 'mini') continue;
       t.home.z += metres;
       const s = Math.sin(time * (t.kind === 'disc' ? 1.1 : 0.8) + t.phase);
       const before = t.group.position.x;

@@ -1,6 +1,6 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Matrix4, Vector3 } from 'three';
 
-export const KIND = { plain: 0, windows: 1, emissive: 2 } as const;
+export const KIND = { plain: 0, windows: 1, emissive: 2, rock: 3, glow: 4, plant: 5 } as const;
 type V3 = [number, number, number];
 
 /** Collects flat-shaded, vertex-coloured faces into one draw call. */

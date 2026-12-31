@@ -200,6 +200,13 @@ export class SoundManager {
   ball() {
     this.tone({ type: 'sawtooth', from: 520, to: 130, time: 0.45, gain: 0.09 });
   }
+  /** Rising whine that warns of the boss's laser. */
+  charge() {
+    this.tone({ type: 'sawtooth', from: 220, to: 940, time: 0.75, gain: 0.07 });
+  }
+  zap() {
+    this.tone({ type: 'square', from: 700, to: 90, time: 0.2, gain: 0.09 });
+  }
   thunder() {
     this.burst('lowpass', 420, 50, 1.8, 0.35);
   }

@@ -114,6 +114,7 @@ export class SaveSystem {
       if (SERVER) this.pending.push({ id: random(16).map((b) => b.toString(16).padStart(2, '0')).join(''), mode, score: Math.round(score), level: finished || undefined });
       this.count({ mode, score, level: finished });
       this.store();
+      this.changed();
       void this.sync();
     }
     return record;

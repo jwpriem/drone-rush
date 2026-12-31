@@ -20,6 +20,14 @@ export const shared = {
   uStars: { value: 0 },
   uLamps: { value: 1 },
   uLightning: { value: 0 }, // lightning
+  // only the canyon uses these
+  uRockLow: { value: col('#8a3a30') },
+  uRockHigh: { value: col('#e08a4e') },
+  uGlow: { value: col('#40e0ff') },
+  uPlant: { value: col('#4f8a3a') },
+  uWater: { value: col('#1f9ab0') },
+  uFoam: { value: col('#e8fff8') },
+  uLava: { value: 0 },
 };
 
 export const GLSL_COMMON = /* glsl */ `
@@ -44,7 +52,7 @@ export const GLSL_COMMON = /* glsl */ `
 
 const toonVertex = /* glsl */ `
   attribute vec3 color;
-  attribute vec2 aData; // x: surface kind (0 plain, 1 windows, 2 emissive), y: seed
+  attribute vec2 aData; // x: surface kind (see KIND in GeoBuilder), y: seed
   varying vec3 vColor, vWorld, vN, vLocal, vLN;
   varying vec2 vData;
   void main() {
@@ -59,7 +67,7 @@ const toonVertex = /* glsl */ `
 const toonFragment = /* glsl */ `
   ${GLSL_COMMON}
   uniform float uGloss, uHero, uHaze01;
-  uniform vec3 uCyan, uMagenta, uOrange;
+  uniform vec3 uCyan, uMagenta, uOrange, uRockLow, uRockHigh, uGlow, uPlant;
   varying vec3 vColor, vWorld, vN, vLocal, vLN;
   varying vec2 vData;
 
@@ -90,6 +98,15 @@ const toonFragment = /* glsl */ `
     c *= 0.82 + 0.36 * fbm(vec2(u * 0.35 + seed * 9.0, vLocal.y * 0.05));
   }
 
+  // painted layers of stone with a few dark cracks
+  vec3 strata() {
+    float y = vLocal.y / 3.4 + noise(vLocal.xz * 0.07) * 1.6, layer = floor(y);
+    float shade = hash(vec2(layer, 4.0));
+    vec3 c = mix(uRockLow, uRockHigh, floor(shade * 4.0) / 3.0);
+    c *= 1.0 - 0.3 * smoothstep(0.84, 0.9, fract(y)) * step(0.4, shade);
+    return c * (0.84 + 0.32 * fbm(vec2((vLocal.x + vLocal.z) * 0.5, vLocal.y * 0.09)));
+  }
+
   void main() {
     vec3 N = normalize(vN);
     vec3 toCam = cameraPosition - vWorld;
@@ -103,6 +120,9 @@ const toonFragment = /* glsl */ `
       return;
     }
     if (kind == 1.0) facade(base, glow, vData.y);
+    if (kind == 3.0) base *= strata();
+    if (kind == 4.0) { base *= uGlow; glow = base * 0.55; }
+    if (kind == 5.0) base *= uPlant;
 
     float form = dot(N, normalize(vec3(-0.35, 0.85, 0.45))) * 0.5 + 0.5;
     float t = tone(form + (fbm(vLocal.xy * 1.7 + vLocal.z) - 0.5) * 0.10);
@@ -115,7 +135,7 @@ const toonFragment = /* glsl */ `
     // street neon from both sides
     float left = smoothstep(0.35, 0.5, dot(N, normalize(vec3(-1.0, 0.1, 0.35))));
     float right = smoothstep(0.35, 0.5, dot(N, normalize(vec3(1.0, -0.15, 0.4))));
-    c += (base * 0.8 + 0.02) * (uCyan * left * 0.45 + uMagenta * right * 0.35) * mix(0.35, 1.2, uHero);
+    c += (base * 0.8 + 0.02) * (uCyan * left * 0.45 + uMagenta * right * 0.35) * mix(kind > 2.5 ? 0.08 : 0.35, 1.2, uHero);
 
     if (uGloss > 0.0) {
       // hull paint picks up teal from above and copper towards the tail

@@ -66,10 +66,11 @@ export class SpeedStreaks {
   }
 }
 
-/** Rain in a box that travels with the camera. */
+/** Rain, or glowing embers that rise, in a box that travels with the camera. */
 export class Rain {
   readonly mesh: Mesh;
   private travel = { value: 0 };
+  private ember = { value: 0 };
 
   constructor(count = 420) {
     const quad = new PlaneGeometry(1, 1);
@@ -81,23 +82,29 @@ export class Rain {
     const m = new ShaderMaterial({
       ...additive,
       side: DoubleSide,
-      uniforms: { ...shared, uTravel: this.travel },
+      uniforms: { ...shared, uTravel: this.travel, uEmber: this.ember },
       vertexShader: /* glsl */ `
-        attribute vec3 aSeed; uniform float uTime, uTravel; varying vec2 vP; varying float vFade;
+        attribute vec3 aSeed; uniform float uTime, uTravel, uEmber; varying vec2 vP; varying float vFade;
         void main() {
-          vec3 at = vec3(aSeed.x * 44.0 - 22.0, mod(aSeed.y * 34.0 - uTime * (34.0 + 10.0 * aSeed.x), 34.0) - 17.0, mod(aSeed.z * 80.0 + uTravel, 80.0) - 84.0);
+          vec3 at = vec3(aSeed.x * 44.0 - 22.0, mod(aSeed.y * 34.0 - uTime * mix(34.0 + 10.0 * aSeed.x, -3.0 - 4.0 * aSeed.x, uEmber), 34.0) - 17.0, mod(aSeed.z * 80.0 + uTravel, 80.0) - 84.0);
+          at.x += uEmber * sin(uTime * 1.3 + aSeed.y * 40.0) * 1.5;
           at += cameraPosition;
-          vec3 dir = normalize(vec3(0.06, -0.8, 0.6));
-          vec3 p = at + dir * position.y * 2.6;
-          p += normalize(cross(dir, p - cameraPosition)) * position.x * 0.05;
+          vec3 dir = normalize(mix(vec3(0.06, -0.8, 0.6), vec3(0.0, 0.3, 1.0), uEmber));
+          vec3 p = at + dir * position.y * mix(2.6, 0.5, uEmber);
+          p += normalize(cross(dir, p - cameraPosition)) * position.x * mix(0.05, 0.22, uEmber);
           vP = position.xy; vFade = smoothstep(-84.0, -50.0, at.z - cameraPosition.z);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: `varying vec2 vP; varying float vFade; void main() { gl_FragColor = vec4(0.6, 0.78, 0.85, (0.5 - abs(vP.x)) * (0.5 - abs(vP.y)) * 1.6 * vFade); }`,
+      fragmentShader: `uniform float uEmber; varying vec2 vP; varying float vFade; void main() { gl_FragColor = vec4(mix(vec3(0.6, 0.78, 0.85), vec3(3.0, 1.1, 0.25), uEmber), (0.5 - abs(vP.x)) * (0.5 - abs(vP.y)) * 1.6 * vFade); }`,
     });
     this.mesh = new Mesh(g, m);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
+  }
+
+  show(kind: 'rain' | 'embers' | null) {
+    this.mesh.visible = !!kind;
+    this.ember.value = kind === 'embers' ? 1 : 0;
   }
 
   update(metres: number) {
