@@ -127,7 +127,6 @@ function startGame() {
   save.watch(() => pilot.wear(save.skin));
   pilot.wear(save.skin);
   hud.showMuted(sound.muted);
-  go('menu');
   addEventListener('blur', () => state === 'playing' && go('paused'));
 
   const endRun = (title: string) => {
@@ -332,14 +331,31 @@ function startGame() {
   }
 
   const step = (real: number) => (state === 'playing' ? play(real) : idle(real));
-  let last = performance.now();
-  sm.renderer.setAnimationLoop((now) => {
-    const ms = now - last;
-    last = now;
-    step(Math.min(ms / 1000, 0.05));
+  const run3d = () => {
+    let last = performance.now();
+    sm.renderer.setAnimationLoop((now) => {
+      const ms = now - last;
+      last = now;
+      step(Math.min(ms / 1000, 0.05));
+      sm.render();
+      sm.watchFrameTime(ms);
+    });
+  };
+
+  /** Shows the menu once its fonts and shaders are ready, then prepares what only appears during play. */
+  async function open() {
+    const fonts = ['400 20px "Russo One"', '600 20px Rajdhani', '700 20px Rajdhani'].map((f) => document.fonts.load(f));
+    const ready = Promise.all([...fonts, sm.compile([world.group, streaks.mesh, pilot.drone.group]), sm.compileEffects()]);
+    // whatever goes wrong or takes too long, the game still opens
+    await Promise.race([ready.catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
+    step(0);
     sm.render();
-    sm.watchFrameTime(ms);
-  });
+    go('menu');
+    run3d();
+    await sm.compile([field.group, weapons.group, boss.group, rain.mesh]);
+    if (import.meta.env.PROD) void navigator.serviceWorker?.register('./sw.js').catch(() => {});
+  }
+  void open();
 
   if (import.meta.env.DEV) {
     // lets tests fast-forward without rendering

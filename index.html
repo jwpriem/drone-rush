@@ -10,10 +10,14 @@
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/russo-one/files/russo-one-latin-400-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/rajdhani/files/rajdhani-latin-700-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/rajdhani/files/rajdhani-latin-600-normal.woff2" />
     <title>Drone Rush</title>
   </head>
-  <body data-state="menu">
+  <body data-state="loading">
     <div id="stage"></div>
+    <div id="loading" role="status" aria-label="Laden"><i></i></div>
 
     <div id="hud" aria-hidden="true">
       <div class="panel cash"><b id="cash">$0</b><span id="best"></span></div>

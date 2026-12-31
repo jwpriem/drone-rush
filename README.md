@@ -37,6 +37,10 @@ npm run build   # type check + bundle into dist/
 
 Add `?shot=a` (moodboard composition) or `?shot=chase` (in-game camera) to freeze the scene for screenshots.
 
+## Loading
+
+The logo and a loading bar show until the fonts and shaders are ready. `public/sw.js` keeps the built files on the device: the page itself comes from the network first, so an update shows up at the next launch, and without internet the game still opens.
+
 ## Saved progress
 
 Progress is stored on the device first and copied to a Neon Postgres database (project `drone-rush`, Frankfurt) when there is internet. A player is a random 8-character code, without a name, e-mail or password. Entering that code under "Mijn code" continues the same progress on another device.
