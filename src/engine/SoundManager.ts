@@ -189,6 +189,12 @@ export class SoundManager {
     this.tone({ type: 'triangle', from: 880, time: 0.09, gain: 0.16 });
   }
 
+  /** Cash register: two quick clinks and a rising chime. */
+  buy() {
+    this.burst('highpass', 5000, 7000, 0.08, 0.1);
+    [2, 4, 5, 7].forEach((s, i) => this.tone({ type: 'triangle', from: note(s, 659.25), time: 0.3, gain: 0.17, delay: i * 0.07 }));
+  }
+
   finish(record: boolean) {
     const steps = record ? [0, 2, 3, 5, 7] : [3, 2, 0];
     steps.forEach((s, i) => this.tone({ type: 'triangle', from: note(s), time: i === steps.length - 1 ? 0.8 : 0.24, gain: 0.22, delay: 0.1 + i * 0.13 }));

@@ -11,8 +11,11 @@ export interface DroneSkin {
   flame: string;
 }
 
-export const SKINS: Record<'player' | 'rival', DroneSkin> = {
-  player: { hull: '#1F2A40', hullLight: '#3B6A80', accent: PALETTE.magenta, rim: PALETTE.orange, flame: PALETTE.orange },
+export const SKINS: Record<'start' | 'cyan' | 'pink' | 'gold' | 'rival', DroneSkin> = {
+  start: { hull: '#1F2A40', hullLight: '#3B6A80', accent: PALETTE.magenta, rim: PALETTE.orange, flame: PALETTE.orange },
+  cyan: { hull: '#0F4A66', hullLight: '#2BB3CC', accent: '#E8FBFF', rim: PALETTE.cyan, flame: PALETTE.cyan },
+  pink: { hull: '#6A1450', hullLight: '#E0479A', accent: PALETTE.cyan, rim: PALETTE.magenta, flame: PALETTE.magenta },
+  gold: { hull: '#7A4A0C', hullLight: '#F0B030', accent: '#FFE9A0', rim: '#FFB52E', flame: '#FFB52E' },
   rival: { hull: '#2C2036', hullLight: '#54345A', accent: PALETTE.cyan, rim: PALETTE.cyan, flame: PALETTE.cyan },
 };
 

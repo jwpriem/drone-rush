@@ -8,13 +8,13 @@ import { TargetField, VALUE } from './engine/TargetField';
 import { WeaponSystem } from './engine/WeaponSystem';
 import { WorldGenerator } from './engine/WorldGenerator';
 import { Input } from './game/Input';
+import { gear } from './game/shop';
 import { renderStyleShot } from './styleShot';
 import { PALETTE } from './style/palette';
 import { shared } from './style/toon';
 import { HudController, State, decimal, money } from './ui/HudController';
 
 const CRUISE = 46; // metres per second
-const BOOST = 32;
 const SURGE = 18;
 const RUN_TIME = 60;
 /** Hoops buy less and less time, so even a perfect run ends. */
@@ -68,6 +68,7 @@ function startGame() {
     play: (mode) => {
       sound.unlock();
       run = newRun(mode);
+      weapons.gear = gear(save.data.upgrades);
       field.clear();
       weapons.clear();
       pilot.reset();
@@ -86,8 +87,18 @@ function startGame() {
       go('menu');
     },
     code: () => go('code'),
+    shop: () => go('shop'),
+    buy: (item) => {
+      sound.unlock();
+      const ok = save.buy(item);
+      if (ok) sound.buy();
+      return ok;
+    },
   });
   hud.bindSave(save);
+  hud.bindShop(save);
+  save.watch(() => pilot.wear(save.skin));
+  pilot.wear(save.skin);
   hud.showMuted(sound.muted);
   go('menu');
   addEventListener('blur', () => state === 'playing' && go('paused'));
@@ -120,14 +131,14 @@ function startGame() {
       if (pilot.stuntNow(steer.x)) sound.stunt();
     }
     let boosting: boolean;
-    [run.boost, boosting, run.boostLocked] = meter(run.boost, input.boost, run.boostLocked, 0.3, 0.16, dt);
+    [run.boost, boosting, run.boostLocked] = meter(run.boost, input.boost, run.boostLocked, weapons.gear.boostDrain, 0.16, dt);
     clock += dt;
 
     surge = Math.max(0, surge - dt * 0.55);
     run.sinceCrash += dt;
     thrust = MathUtils.damp(thrust, Math.min(1.25, (boosting ? 1 : 0) + surge * 0.6), 5, dt);
     const stumble = run.sinceCrash < 0.9 ? 0.55 : 1;
-    const speed = (CRUISE + thrust * BOOST + surge * SURGE * 0.4) * stumble;
+    const speed = (CRUISE + thrust * weapons.gear.boostSpeed + surge * SURGE * 0.4) * stumble;
     const metres = speed * dt;
 
     pilot.update(dt, steer, thrust, clock);

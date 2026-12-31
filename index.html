@@ -54,7 +54,7 @@
         <label><input type="radio" name="mode" value="time" checked /><b>Tijdrace</b><small>Vlieg door ringen voor extra tijd</small></label>
         <label><input type="radio" name="mode" value="endless" /><b>Eindeloos</b><small>Je hebt drie schilden</small></label>
       </div>
-      <button class="go" id="play">Spelen</button>
+      <div class="row"><button class="go" id="play">Spelen</button><button class="go alt" data-shop>Hangar</button></div>
       <dl class="keys for-keys">
         <div><dt>Pijltjes</dt><dd>Vliegen</dd></div><div><dt>Spatie</dt><dd>Schieten</dd></div>
         <div><dt>M</dt><dd>Geluid aan of uit</dd></div><div><dt>Shift</dt><dd>Boost</dd></div><div><dt>F</dt><dd>Stunt</dd></div>
@@ -75,13 +75,20 @@
       <button class="plain" data-menu>Menu</button>
     </section>
 
+    <section id="shop" class="screen">
+      <div class="shophead"><h2>Hangar</h2><p>Spaarpot <b id="shopCash"></b></p></div>
+      <div id="upgrades"></div>
+      <div id="colours" role="group" aria-label="Kleur van je drone"></div>
+      <div class="row"><button class="go" id="shopPlay">Spelen</button><button class="plain" data-menu>Menu</button></div>
+    </section>
+
     <section id="paused" class="screen"><h2>Pauze</h2><button class="go" id="resume">Verder</button><button class="plain" data-menu>Menu</button></section>
 
     <section id="over" class="screen">
       <h2 id="overTitle">Tijd is op</h2>
       <p class="total" id="total">$0</p><p id="record"></p>
       <dl class="stats"><div><dt>Geraakt</dt><dd id="sTargets"></dd></div><div><dt>Ringen</dt><dd id="sHoops"></dd></div><div><dt>Stuntschoten</dt><dd id="sStunts"></dd></div></dl>
-      <button class="go" id="again">Nog een keer</button><button class="plain" data-menu>Menu</button>
+      <div class="row"><button class="go" id="again">Nog een keer</button><button class="go alt" data-shop>Hangar</button></div><button class="plain" data-menu>Menu</button>
     </section>
     <script type="module" src="/src/main.ts"></script>
   </body>

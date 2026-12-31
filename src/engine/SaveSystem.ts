@@ -1,16 +1,24 @@
+import { Item, Skin, isItem, maxLevel, nextPrice, priceOf } from '../game/shop';
+
 export type Mode = 'time' | 'endless';
 
 export interface SaveData {
   cash: number;
   best: Record<Mode, number>;
-  /** Highest unlocked level and owned upgrades; filled once levels and the shop exist. */
+  /** Highest unlocked level; filled once levels exist. */
   level: number;
+  /** Owned upgrades and colours with their level, e.g. {laser: 2, gold: 1}. */
   upgrades: Record<string, number>;
 }
 interface Run {
   id: string;
   mode: Mode;
   score: number;
+}
+
+interface Buy {
+  item: Item;
+  level: number;
 }
 
 const KEY = 'drone-rush-save';
@@ -21,18 +29,21 @@ const BATCH = 50;
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
 const random = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))];
-const sum = (runs: Run[]) => runs.reduce((t, r) => t + r.score, 0);
+const earned = (runs: Run[]) => runs.reduce((t, r) => t + r.score, 0);
+const spent = (buys: Buy[]) => buys.reduce((t, b) => t + priceOf(b.item, b.level), 0);
 
 /**
  * Progress lives on the device first and is copied to Neon when there is internet.
- * Finished runs wait in `pending` until the server has booked them, so playing offline loses nothing.
+ * Finished runs wait in `pending`, and purchases in `buys`, until the server has booked them, so playing offline loses nothing.
  */
 export class SaveSystem {
   readonly data: SaveData = { cash: 0, best: { time: 0, endless: 0 }, level: 1, upgrades: {} };
   /** The secret that gives this progress back on another device. Empty until something is worth saving. */
   code = '';
-  onChange = () => {};
+  private listeners: (() => void)[] = [];
   private pending: Run[] = [];
+  private buys: Buy[] = [];
+  private chosen: Skin = 'start'; // stays on this device
   private known = false; // does the server have this code
   private job: Promise<void> | null = null;
 
@@ -42,6 +53,8 @@ export class SaveSystem {
       this.take(raw);
       if (typeof raw?.code === 'string') this.code = raw.code;
       if (Array.isArray(raw?.pending)) this.pending = raw.pending;
+      if (Array.isArray(raw?.buys)) this.buys = raw.buys;
+      if (typeof raw?.skin === 'string') this.chosen = raw.skin;
       this.known = raw?.known === true;
     } catch {
       /* keep defaults */
@@ -54,7 +67,41 @@ export class SaveSystem {
     return !!SERVER;
   }
   get saved() {
-    return this.known && !this.pending.length;
+    return this.known && !this.waiting;
+  }
+  private get waiting() {
+    return this.pending.length + this.buys.length;
+  }
+
+  /** Calls back whenever cash, upgrades or the code changed. */
+  watch(fn: () => void) {
+    this.listeners.push(fn);
+  }
+  private changed() {
+    for (const fn of this.listeners) fn();
+  }
+
+  get skin(): Skin {
+    return this.data.upgrades[this.chosen] ? this.chosen : 'start';
+  }
+  wear(skin: Skin) {
+    this.chosen = skin;
+    this.store();
+    this.changed();
+  }
+
+  /** Buys the next level right away, also offline; the server checks it with the next sync. */
+  buy(item: Item) {
+    const price = nextPrice(this.data.upgrades, item);
+    if (price === null || price > this.data.cash) return false;
+    const level = (this.data.upgrades[item] ?? 0) + 1;
+    this.data.cash -= price;
+    this.data.upgrades[item] = level;
+    if (SERVER) this.buys.push({ item, level });
+    this.store();
+    this.changed();
+    void this.sync();
+    return true;
   }
 
   /** Banks a finished run and reports whether it set a record. */
@@ -75,7 +122,7 @@ export class SaveSystem {
     if (!SERVER || (!this.code && !this.data.cash)) return Promise.resolve();
     this.job ??= this.push().catch(() => {}).finally(() => {
       this.job = null;
-      this.onChange();
+      this.changed();
     });
     return this.job;
   }
@@ -87,19 +134,38 @@ export class SaveSystem {
     }
     do {
       const runs = this.pending.slice(0, BATCH);
-      const start = this.known ? undefined : { cash: Math.max(0, this.data.cash - sum(this.pending)), ...this.data.best };
-      const progress = await this.ask({ code: this.code, start, runs });
+      // purchases go with the last runs, so the money for them is always there
+      const buys = runs.length === this.pending.length ? [...this.buys] : [];
+      const start = this.known ? undefined : this.beforePending();
+      const progress = await this.ask({ code: this.code, start, runs, buys });
       this.known = !!progress; // an erased code is created again on the next sync
       if (progress) {
         this.pending = this.pending.filter((r) => !runs.includes(r));
+        this.buys = this.buys.filter((b) => !buys.includes(b));
         this.take(progress);
         for (const r of this.pending) {
           this.data.cash += r.score;
           this.data.best[r.mode] = Math.max(this.data.best[r.mode], r.score);
         }
+        this.buys = this.buys.filter((b) => {
+          const ok = nextPrice(this.data.upgrades, b.item) === priceOf(b.item, b.level) && priceOf(b.item, b.level) <= this.data.cash;
+          if (ok) {
+            this.data.cash -= priceOf(b.item, b.level);
+            this.data.upgrades[b.item] = b.level;
+          }
+          return ok;
+        });
       }
       this.store();
-    } while (this.known && this.pending.length);
+    } while (this.known && this.waiting);
+  }
+
+  /** The totals without the runs and purchases that are still to be sent. */
+  private beforePending() {
+    const upgrades = { ...this.data.upgrades };
+    for (const b of this.buys) upgrades[b.item] = Math.min(upgrades[b.item] ?? 0, b.level - 1);
+    for (const item in upgrades) if (!upgrades[item]) delete upgrades[item];
+    return { cash: Math.max(0, this.data.cash - earned(this.pending) + spent(this.buys)), ...this.data.best, upgrades };
   }
 
   /** Continues with the progress behind another code. The current progress is saved first. */
@@ -107,7 +173,7 @@ export class SaveSystem {
     const code = input.toUpperCase().replace(/[^0-9A-Z]/g, '');
     if (code.length !== 8 || [...code].some((c) => !SIGNS.includes(c))) return 'unknown';
     await this.sync();
-    if (this.pending.length || (this.code && !this.known)) return 'offline';
+    if (this.waiting || (this.code && !this.known)) return 'offline';
     try {
       const progress = await this.ask({ code, runs: [] });
       if (!progress) return 'unknown';
@@ -118,7 +184,7 @@ export class SaveSystem {
     this.code = code;
     this.known = true;
     this.store();
-    this.onChange();
+    this.changed();
     return 'ok';
   }
 
@@ -135,12 +201,15 @@ export class SaveSystem {
     this.data.best.time = num(raw?.best?.time);
     this.data.best.endless = num(raw?.best?.endless);
     this.data.level = num(raw?.level) || 1;
-    this.data.upgrades = raw?.upgrades && typeof raw.upgrades === 'object' ? raw.upgrades : {};
+    this.data.upgrades = {};
+    for (const [item, level] of Object.entries(raw?.upgrades ?? {})) {
+      if (isItem(item) && num(level)) this.data.upgrades[item] = Math.min(num(level), maxLevel(item));
+    }
   }
 
   private store() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ ...this.data, code: this.code, known: this.known, pending: this.pending }));
+      localStorage.setItem(KEY, JSON.stringify({ ...this.data, code: this.code, known: this.known, pending: this.pending, buys: this.buys, skin: this.chosen }));
     } catch {
       /* private mode */
     }

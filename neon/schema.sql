@@ -20,14 +20,20 @@ create table if not exists runs (
 );
 create index if not exists runs_code on runs (code);
 
--- Creates the player when p_start is given, books new runs and returns the progress.
--- Returns null when the code does not exist.
-create or replace function sync_progress(p_code text, p_start jsonb, p_runs jsonb) returns jsonb
+-- Creates the player when p_start is given, books new runs, then purchases, and returns the progress.
+-- Returns null when the code does not exist. A purchase is {"item", "level", "price"}; it only counts when it is
+-- the next level and there is enough cash, so a resent purchase is never paid twice.
+-- One transaction, so a running function never misses its procedure; p_buys has a default for functions that do not send it.
+begin;
+drop function if exists sync_progress(text, jsonb, jsonb);
+create or replace function sync_progress(p_code text, p_start jsonb, p_runs jsonb, p_buys jsonb default '[]') returns jsonb
 language plpgsql as $$
+declare
+  buy record;
 begin
   if p_start is not null then
-    insert into players (code, cash, best_time, best_endless)
-    values (p_code, (p_start->>'cash')::bigint, (p_start->>'time')::integer, (p_start->>'endless')::integer)
+    insert into players (code, cash, best_time, best_endless, upgrades)
+    values (p_code, (p_start->>'cash')::bigint, (p_start->>'time')::integer, (p_start->>'endless')::integer, coalesce(p_start->'upgrades', '{}'))
     on conflict do nothing;
   end if;
   if not exists (select from players where code = p_code) then
@@ -49,8 +55,15 @@ begin
   from total
   where p.code = p_code and total.cash is not null;
 
+  for buy in select b.item, b.level, b.price from jsonb_to_recordset(p_buys) as b(item text, level integer, price bigint) order by b.level loop
+    update players
+    set cash = cash - buy.price, upgrades = upgrades || jsonb_build_object(buy.item, buy.level), updated_at = now()
+    where code = p_code and cash >= buy.price and coalesce((upgrades->>buy.item)::integer, 0) = buy.level - 1;
+  end loop;
+
   return (
     select jsonb_build_object('cash', cash, 'best', jsonb_build_object('time', best_time, 'endless', best_endless), 'level', level, 'upgrades', upgrades)
     from players where code = p_code
   );
 end $$;
+commit;
