@@ -9,10 +9,10 @@ High-speed 3D arcade game in the browser, built with Vite, TypeScript and Three.
 | Keyboard | iPad | Action |
 | --- | --- | --- |
 | Arrows / WASD | Slide a finger | Fly |
-| Space | Fire button | Shoot straight ahead |
+| Space | Schiet button | Shoot straight ahead |
 | Shift | Boost button | Boost |
 | F | Stunt button | Roll the way you steer, or flip |
-| Esc / P | Pause button | Pause |
+| Esc / P | Pauze button | Pause |
 
 Hits during a stunt, or right after a hoop, raise the combo to x2, x4 and x8.
 

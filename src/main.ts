@@ -10,7 +10,7 @@ import { Input } from './game/Input';
 import { renderStyleShot } from './styleShot';
 import { PALETTE } from './style/palette';
 import { shared } from './style/toon';
-import { HudController, State, money } from './ui/HudController';
+import { HudController, State, decimal, money } from './ui/HudController';
 
 const CRUISE = 46; // metres per second
 const BOOST = 32;
@@ -131,7 +131,7 @@ function startGame() {
       run.cash += 50 * mult;
       const bonus = hoopTime(run.elapsed);
       if (run.mode === 'time') run.time += bonus;
-      hud.popup(run.mode === 'time' ? `Hoop! +${bonus.toFixed(1)}s` : 'Hoop!', PALETTE.cyan, at.copy(pilot.position).setY(pilot.position.y + 2.6), sm.camera);
+      hud.popup(run.mode === 'time' ? `Ring! +${decimal(bonus)} s` : 'Ring!', PALETTE.cyan, at.copy(pilot.position).setY(pilot.position.y + 2.6), sm.camera);
       pilot.kick(0.15);
     }
     if (events.crash && run.sinceCrash > 1.2) {
@@ -141,7 +141,7 @@ function startGame() {
       run.level = run.combo = 0;
       surge = 0;
       if (run.mode === 'endless') run.shields--;
-      hud.popup(run.mode === 'endless' ? 'Shield lost' : 'Combo lost', PALETTE.orange, at.copy(pilot.position).setY(pilot.position.y + 2.6), sm.camera);
+      hud.popup(run.mode === 'endless' ? 'Schild kwijt' : 'Combo kwijt', PALETTE.orange, at.copy(pilot.position).setY(pilot.position.y + 2.6), sm.camera);
     }
 
     sm.camera.updateMatrixWorld();
@@ -157,7 +157,7 @@ function startGame() {
       const cash = VALUE[target.kind] * MULTS[run.level];
       run.cash += cash;
       hud.hitmark();
-      const label = stunt ? `Stunt x${MULTS[run.level]}  ${money(cash)}` : chained ? `Chain ${money(cash)}` : money(cash);
+      const label = stunt ? `Stunt x${MULTS[run.level]}  ${money(cash)}` : chained ? `Kettingreactie ${money(cash)}` : money(cash);
       hud.popup(label, stunt ? PALETTE.magenta : target.kind === 'gold' ? '#ffb52e' : PALETTE.cyan, target.group.position, sm.camera);
       pilot.kick(target.kind === 'barrel' ? 0.75 : 0.16);
     }
@@ -177,7 +177,7 @@ function startGame() {
       },
       dt,
     );
-    if (run.mode === 'time' ? run.time <= 0 : run.shields <= 0) endRun(run.mode === 'time' ? 'Time up' : 'Drone down');
+    if (run.mode === 'time' ? run.time <= 0 : run.shields <= 0) endRun(run.mode === 'time' ? 'Tijd is op' : 'Drone kapot');
   }
 
   function move(metres: number, streakPower: number, blur: number) {

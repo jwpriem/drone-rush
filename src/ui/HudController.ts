@@ -6,7 +6,8 @@ import type { PerspectiveCamera, Vector3 } from 'three';
 import type { Mode } from '../engine/SaveSystem';
 
 export type State = 'menu' | 'playing' | 'paused' | 'over';
-export const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+export const money = (n: number) => `$${Math.round(n).toLocaleString('nl-NL')}`;
+export const decimal = (n: number) => n.toFixed(1).replace('.', ',');
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
 const SHIELD = '<svg viewBox="0 0 24 24"><path d="M12 2 21 6V12C21 17 17 20.5 12 22.5 7 20.5 3 17 3 12V6Z"/></svg>';
@@ -59,7 +60,7 @@ export class HudController {
     this.set('best', money(Math.max(f.best, f.cash)));
     const timer = $('timer');
     if (f.mode === 'time') {
-      this.set('timer', Math.max(0, f.time).toFixed(1));
+      this.set('timer', decimal(Math.max(0, f.time)));
       timer.classList.toggle('low', f.time < 10);
     } else {
       const html = Array.from({ length: 3 }, (_, i) => (i < f.shields ? SHIELD : SHIELD.replace('<svg', '<svg class="gone"'))).join('');
@@ -113,7 +114,7 @@ export class HudController {
   result(r: { title: string; cash: number; record: boolean; bank: number; targets: number; hoops: number; stunts: number }) {
     $('overTitle').textContent = r.title;
     $('total').textContent = money(r.cash);
-    $('record').textContent = `${r.record ? 'New best run! ' : ''}Bank: ${money(r.bank)}`;
+    $('record').textContent = `${r.record ? 'Nieuw record! ' : ''}Spaarpot: ${money(r.bank)}`;
     $('sTargets').textContent = String(r.targets);
     $('sHoops').textContent = String(r.hoops);
     $('sStunts').textContent = String(r.stunts);
