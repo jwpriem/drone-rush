@@ -1,5 +1,5 @@
 import {
-  DepthTexture, FloatType, HalfFloatType, MathUtils, NearestFilter, NoToneMapping, PerspectiveCamera, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer,
+  DepthTexture, FloatType, Group, HalfFloatType, Material, MathUtils, Mesh, NearestFilter, NoToneMapping, Object3D, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -13,7 +13,7 @@ const fullscreen = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4
 class InkedScenePass extends Pass {
   readonly target: WebGLRenderTarget;
   private quad: FullScreenQuad;
-  private ink: ShaderMaterial;
+  readonly ink: ShaderMaterial;
 
   constructor(private scene: Scene, private camera: PerspectiveCamera) {
     super();
@@ -73,6 +73,7 @@ class InkedScenePass extends Pass {
 /** Speed blur from the vanishing point, then grading and sRGB output. */
 class FinishPass extends Pass {
   readonly uniforms;
+  readonly material: ShaderMaterial;
   private quad: FullScreenQuad;
 
   constructor(mask: WebGLRenderTarget) {
@@ -117,6 +118,7 @@ class FinishPass extends Pass {
           gl_FragColor = vec4(c, 1.0);
         }`,
     });
+    this.material = m;
     this.uniforms = m.uniforms;
     this.quad = new FullScreenQuad(m);
   }
@@ -138,6 +140,8 @@ export class SceneManager {
   readonly camera = new PerspectiveCamera(58, 1, 0.3, 1400);
   readonly finish: FinishPass;
   private composer: EffectComposer;
+  private inked: InkedScenePass;
+  private bloom = new UnrealBloomPass(new Vector2(256, 256), 0.17, 0.5, 0.8);
   private vanish = new Vector3();
   private scale = 1;
   private frameMs = 16;
@@ -149,15 +153,38 @@ export class SceneManager {
     this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.toneMapping = NoToneMapping; // tone curves wash the neon out; FinishPass has its own shoulder
     parent.prepend(this.renderer.domElement);
-    const inked = new InkedScenePass(this.scene, this.camera);
+    const inked = (this.inked = new InkedScenePass(this.scene, this.camera));
     this.finish = new FinishPass(inked.target);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(inked);
-    this.composer.addPass(new UnrealBloomPass(new Vector2(256, 256), 0.17, 0.5, 0.8));
+    this.composer.addPass(this.bloom);
     this.composer.addPass(this.finish);
     this.resize();
     // home screen apps on iPad settle on their final size after launch, often without a resize event
     new ResizeObserver(() => this.resize()).observe(parent);
+  }
+
+  /** Compiles shaders side by side in the background, instead of one by one in the first frame that needs them. */
+  async compile(objects: Object3D[]) {
+    const { renderer, camera, scene } = this;
+    renderer.setRenderTarget(this.inked.target); // programs depend on where they draw to
+    const jobs = objects.map((o) => renderer.compileAsync(o, camera, scene));
+    renderer.setRenderTarget(null);
+    await Promise.all(jobs);
+  }
+
+  /** The same for the post-processing. */
+  async compileEffects() {
+    const { renderer, camera, bloom } = this;
+    const quads = (materials: Material[]) => {
+      const g = new Group();
+      for (const m of materials) g.add(new Mesh(new PlaneGeometry(), m));
+      return g;
+    };
+    renderer.setRenderTarget(this.inked.target);
+    const effects = renderer.compileAsync(quads([this.inked.ink, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial]), camera);
+    renderer.setRenderTarget(null);
+    await Promise.all([effects, renderer.compileAsync(quads([this.finish.material]), camera)]);
   }
 
   /** Centres the speed blur on the point where the street vanishes. */

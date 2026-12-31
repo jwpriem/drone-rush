@@ -10,6 +10,7 @@ export class GeoBuilder {
   private colr: number[] = [];
   private data: number[] = [];
   private stack = [new Matrix4()];
+  private flips = [false]; // whether each matrix mirrors, which turns triangles inside out
   color = new Color(1, 1, 1);
   kind: number = KIND.plain;
   seed = 0;
@@ -23,24 +24,43 @@ export class GeoBuilder {
 
   with(m: Matrix4, fn: () => void) {
     this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m));
+    this.flips.push(this.stack[this.stack.length - 1].determinant() < 0);
     fn();
+    this.flips.pop();
     this.stack.pop();
   }
 
   /** `normals` overrides flat shading for round parts. */
   tri(a: V3, b: V3, c: V3, normals?: [V3, V3, V3]) {
-    const m = this.stack[this.stack.length - 1];
-    const flip = m.determinant() < 0;
-    const [A, B, C] = (flip ? [a, c, b] : [a, b, c]).map((p) => new Vector3(...p).applyMatrix4(m));
-    const smooth = normals && (flip ? [normals[0], normals[2], normals[1]] : normals).map((v) => new Vector3(...v).transformDirection(m));
-    const n = B.clone().sub(A).cross(C.clone().sub(A));
-    if (n.lengthSq() < 1e-12) return;
-    n.normalize();
-    for (const [i, p] of [A, B, C].entries()) {
-      const q = smooth ? smooth[i] : n;
-      this.pos.push(p.x, p.y, p.z);
-      this.nor.push(q.x, q.y, q.z);
-      this.colr.push(this.color.r, this.color.g, this.color.b);
+    // plain numbers instead of vector objects: the city calls this tens of thousands of times at startup
+    const m = this.stack[this.stack.length - 1].elements;
+    const flip = this.flips[this.flips.length - 1];
+    if (flip) [b, c] = [c, b];
+    const { pos, nor } = this;
+    const at = pos.length;
+    for (const [x, y, z] of [a, b, c]) {
+      pos.push(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]);
+    }
+    const ux = pos[at + 3] - pos[at], uy = pos[at + 4] - pos[at + 1], uz = pos[at + 5] - pos[at + 2];
+    const vx = pos[at + 6] - pos[at], vy = pos[at + 7] - pos[at + 1], vz = pos[at + 8] - pos[at + 2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (l < 1e-6) {
+      pos.length = at; // no surface
+      return;
+    }
+    nx /= l;
+    ny /= l;
+    nz /= l;
+    const { r, g, b: blue } = this.color;
+    for (let i = 0; i < 3; i++) {
+      if (normals) {
+        const [x, y, z] = normals[flip && i ? 3 - i : i];
+        const qx = m[0] * x + m[4] * y + m[8] * z, qy = m[1] * x + m[5] * y + m[9] * z, qz = m[2] * x + m[6] * y + m[10] * z;
+        const q = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1;
+        nor.push(qx / q, qy / q, qz / q);
+      } else nor.push(nx, ny, nz);
+      this.colr.push(r, g, blue);
       this.data.push(this.kind, this.seed);
     }
   }
@@ -120,8 +140,10 @@ export class GeoBuilder {
 
   /** Averages normals of coincident points, otherwise the ink hull tears open at hard edges. */
   private smoothNormals() {
-    const sum = new Map<string, V3>();
-    const key = (i: number) => `${this.pos[i].toFixed(3)},${this.pos[i + 1].toFixed(3)},${this.pos[i + 2].toFixed(3)}`;
+    const sum = new Map<number, V3>();
+    // millimetres, 17 bits per axis packed into one number
+    const mm = (v: number) => Math.round(v * 1000) + 65536;
+    const key = (i: number) => (mm(this.pos[i]) * 131072 + mm(this.pos[i + 1])) * 131072 + mm(this.pos[i + 2]);
     for (let i = 0; i < this.pos.length; i += 3) {
       const s = sum.get(key(i)) ?? [0, 0, 0];
       for (let k = 0; k < 3; k++) s[k] += this.nor[i + k];
